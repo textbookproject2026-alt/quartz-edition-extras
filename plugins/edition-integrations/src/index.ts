@@ -40,7 +40,7 @@
 import { h } from "preact";
 import type { VNode } from "preact";
 import type { QuartzTransformerPlugin } from "@quartz-community/types";
-import { designCss, fontHref, loadDesign } from "./design";
+import { BODY_FONT_HREF, designCss, fontHref, loadDesign } from "./design";
 import {
   fixBlockRefLinks,
   numberParagraphs,
@@ -285,6 +285,13 @@ export const EditionIntegrations: QuartzTransformerPlugin<Partial<Options>> = (u
     },
     externalResources() {
       const head: VNode[] = [
+        h("link", {
+          rel: "preload",
+          href: BODY_FONT_HREF,
+          as: "font",
+          type: "font/woff2",
+          crossorigin: "",
+        }) as VNode,
         h("link", { rel: "stylesheet", href: fontHref(design) }) as VNode,
         h("style", { dangerouslySetInnerHTML: { __html: designCss(design) } }) as VNode,
         // First of the scripts: the phone layout's width, the theme and the

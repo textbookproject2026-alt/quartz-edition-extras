@@ -692,17 +692,23 @@ article [data-pnum] { scroll-margin-top: calc(var(--tb-header-h) + 1rem); }
 `;
 };
 
-/** The design's fonts from Google Fonts, whatever the config's theme block names. */
+/**
+ * The families each book serves itself (fonts/ here, copied to static/fonts/ by the
+ * builder, quartz-book builder/finish.mjs): woff2, Latin + Latin Extended, OFL. A
+ * design naming any other family fails the build: add its files to fonts/ first.
+ */
+export const SELF_HOSTED_FONTS = ["Source Serif 4", "Source Sans 3", "JetBrains Mono"];
+/** The text face's Latin file: the one font each page preloads. */
+export const BODY_FONT_HREF = "/static/fonts/source-serif-4-latin-opsz-normal.woff2";
+
+/** The design's fonts: the book's own copies (no Google Fonts since 16 Dec 2026). */
 export const fontHref = (d: Design): string => {
-  const family = (name: string) => name.trim().replace(/ +/g, "+");
-  // Source Serif 4 is a variable font with an optical-size axis; asking for
-  // opsz 8..60 lets the browser pick the right cut for each size. A family
-  // without that axis would 400 on this request, so it is asked for by name.
-  const text =
-    d.fonts.text.trim() === "Source Serif 4"
-      ? `${family(d.fonts.text)}:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400;1,8..60,600`
-      : `${family(d.fonts.text)}:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700`;
-  const ui = `${family(d.fonts.ui)}:wght@400;600;700`;
-  const mono = `${family(d.fonts.mono)}:wght@400;600`;
-  return `https://fonts.googleapis.com/css2?family=${text}&family=${ui}&family=${mono}&display=swap`;
+  const missing = [d.fonts.text, d.fonts.ui, d.fonts.mono]
+    .map((f) => f.trim())
+    .filter((f) => !SELF_HOSTED_FONTS.includes(f));
+  if (missing.length)
+    throw new Error(
+      `design.yaml fonts: ${missing.join(", ")} not in plugins/edition-integrations/fonts/ (add its woff2 files and @font-face to fonts.css first).`,
+    );
+  return "/static/fonts/fonts.css";
 };

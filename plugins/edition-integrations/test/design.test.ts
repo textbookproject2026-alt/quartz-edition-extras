@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { DESIGN_FILE, designCss, fontHref, loadDesign, parseDesign } from "../src/design";
+import { BODY_FONT_HREF, DESIGN_FILE, SELF_HOSTED_FONTS, designCss, fontHref, loadDesign, parseDesign } from "../src/design";
 
 const shipped = readFileSync(DESIGN_FILE, "utf8");
 
@@ -163,9 +163,15 @@ describe("design.yaml as shipped", () => {
     expect(print).toMatch(/\.hypothesis-highlight[^{]*\{\s*background-color: transparent;/);
   });
 
-  it("loads its own fonts", () => {
-    expect(fontHref(design)).toBe(
-      "https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400;1,8..60,600&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap",
+  it("loads its own fonts, from the book's own site, never Google", () => {
+    expect(fontHref(design)).toBe("/static/fonts/fonts.css");
+    const css = readFileSync(join(__dirname, "..", "fonts", "fonts.css"), "utf8");
+    for (const family of SELF_HOSTED_FONTS) expect(css).toContain(`font-family: "${family}";`);
+    for (const [, file] of css.matchAll(/url\("([^"]+)"\)/g))
+      expect(existsSync(join(__dirname, "..", "fonts", file))).toBe(true);
+    expect(existsSync(join(__dirname, "..", "fonts", BODY_FONT_HREF.split("/").pop()!))).toBe(true);
+    expect(() => fontHref({ ...design, fonts: { ...design.fonts, text: "Merriweather" } })).toThrow(
+      /Merriweather not in plugins\/edition-integrations\/fonts/,
     );
   });
 });

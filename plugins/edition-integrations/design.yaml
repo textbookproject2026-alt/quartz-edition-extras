@@ -56,8 +56,10 @@ annotation:
   highlight: "rgba(155, 149, 105, 0.30)"
   focused: "rgba(155, 149, 105, 0.50)"
 
-# Google Fonts family names. text: the chapter's paragraphs, lists, quotes and
-# tables. ui: headings, nav, explorer, search, controls, buttons, the editor.
+# Font families, served by each book itself from fonts/ (only those three are there:
+# another family needs its woff2 files and @font-face in fonts/fonts.css first). text:
+# the chapter's paragraphs, lists, quotes and tables. ui: headings, nav, explorer,
+# search, controls, buttons, the editor.
 fonts:
   text: Source Serif 4
   ui: Source Sans 3
