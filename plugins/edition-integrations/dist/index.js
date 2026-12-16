@@ -7943,12 +7943,15 @@ article [data-pnum] { scroll-margin-top: calc(var(--tb-header-h) + 1rem); }
 }
 `;
 };
+var SELF_HOSTED_FONTS = ["Source Serif 4", "Source Sans 3", "JetBrains Mono"];
+var BODY_FONT_HREF = "/static/fonts/source-serif-4-latin-opsz-normal.woff2";
 var fontHref = (d2) => {
-  const family = (name) => name.trim().replace(/ +/g, "+");
-  const text = d2.fonts.text.trim() === "Source Serif 4" ? `${family(d2.fonts.text)}:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400;1,8..60,600` : `${family(d2.fonts.text)}:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700`;
-  const ui = `${family(d2.fonts.ui)}:wght@400;600;700`;
-  const mono = `${family(d2.fonts.mono)}:wght@400;600`;
-  return `https://fonts.googleapis.com/css2?family=${text}&family=${ui}&family=${mono}&display=swap`;
+  const missing = [d2.fonts.text, d2.fonts.ui, d2.fonts.mono].map((f2) => f2.trim()).filter((f2) => !SELF_HOSTED_FONTS.includes(f2));
+  if (missing.length)
+    throw new Error(
+      `design.yaml fonts: ${missing.join(", ")} not in plugins/edition-integrations/fonts/ (add its woff2 files and @font-face to fonts.css first).`
+    );
+  return "/static/fonts/fonts.css";
 };
 
 // src/transforms.ts
@@ -9090,6 +9093,13 @@ var EditionIntegrations = (userOpts) => {
     },
     externalResources() {
       const head = [
+        _("link", {
+          rel: "preload",
+          href: BODY_FONT_HREF,
+          as: "font",
+          type: "font/woff2",
+          crossorigin: ""
+        }),
         _("link", { rel: "stylesheet", href: fontHref(design) }),
         _("style", { dangerouslySetInnerHTML: { __html: designCss(design) } }),
         // First of the scripts: the phone layout's width, the theme and the

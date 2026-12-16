@@ -157,12 +157,16 @@ describe("Plausible", () => {
 
   it("puts design.yaml's fonts and stylesheet first in the head", () => {
     const head = headOf();
-    expect(head[0]?.type).toBe("link");
-    expect((head[0]?.props as { href?: string }).href).toMatch(
-      /^https:\/\/fonts\.googleapis\.com\//,
-    );
-    expect(head[1]?.type).toBe("style");
-    const css = (head[1]?.props as ScriptProps).dangerouslySetInnerHTML?.__html ?? "";
+    // The text face preloaded, then the book's own fonts.css (no Google Fonts).
+    expect(head[0]?.props).toMatchObject({
+      rel: "preload",
+      href: "/static/fonts/source-serif-4-latin-opsz-normal.woff2",
+      as: "font",
+      type: "font/woff2",
+    });
+    expect(head[1]?.props).toMatchObject({ rel: "stylesheet", href: "/static/fonts/fonts.css" });
+    expect(head[2]?.type).toBe("style");
+    const css = (head[2]?.props as ScriptProps).dangerouslySetInnerHTML?.__html ?? "";
     expect(css).toContain("--secondary: #52562F;");
     expect(css).toContain("@media print");
   });
