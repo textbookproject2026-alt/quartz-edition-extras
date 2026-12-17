@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- "This is urgent" (17 Dec 2026): a checkbox, with a hint wired through
+  aria-describedby, on the note/suggestion form (`#tb-sg-urgent`) and in the
+  editor's Propose changes dialog (`#tb-ed-urgent`). Ticked, the payload carries
+  `urgent: true` (unticked, the key is left out); the suggest-edit function labels
+  the item `urgent` and the authors are emailed at once instead of in their daily
+  digest. The modal's full-width input rule is overridden for the checkbox.
+
 - `donateUrl` (the registry's platform.donate_url, from the builder): set, ⋯ gets
   "Donate ↗" and the book frame draws the donation line and a Donate button above
   the site footer, a plain link to PayPal in a new tab (no PayPal script). Never

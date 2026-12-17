@@ -509,6 +509,35 @@ describe("Suggest an edit", () => {
     );
   });
 
+  it("This is urgent: a labelled checkbox with its hint; ticked adds urgent: true, unticked leaves the key out", async () => {
+    const posts: { body: string }[] = [];
+    const w = page(render(withSuggest), async (_url, init) => {
+      posts.push(init as { body: string });
+      return {
+        ok: true,
+        status: 201,
+        json: async () => ({ issueUrl: "https://github.com/o/r/issues/7" }),
+      };
+    });
+    $<HTMLButtonElement>(w, "button.tb-suggest-btn").click();
+    const box = $<HTMLInputElement>(w, "#tb-sg-urgent");
+    expect(box.type).toBe("checkbox");
+    expect(box.checked).toBe(false);
+    expect(box.closest("label")!.textContent).toBe("This is urgent");
+    expect(box.getAttribute("aria-describedby")).toBe("tb-sg-urgent-hint");
+    expect($(w, "#tb-sg-urgent-hint").textContent).toMatch(/at once, not in their daily summary/);
+    // The modal's full-width input rule is overridden for the checkbox.
+    expect(w.document.head.innerHTML).toMatch(
+      /input\[type="checkbox"\] \{ display: inline-block; width: auto;/,
+    );
+    box.checked = true;
+    $<HTMLInputElement>(w, "#tb-sg-name").value = "A Reader";
+    $<HTMLTextAreaElement>(w, "#tb-sg-suggestion").value = '"recieve" should be "receive"';
+    $<HTMLFormElement>(w, "#tb-suggest-overlay form").requestSubmit();
+    await tick();
+    expect(JSON.parse(posts[0]!.body).urgent).toBe(true);
+  });
+
   it("shows userMessage as capped text, never `error`, and keeps the draft", async () => {
     const long = "<b>Slow down</b> " + "x".repeat(300);
     const w = page(render(withSuggest), async () => ({
@@ -719,6 +748,25 @@ describe("the in-site editor", () => {
     await tick();
     await tick();
     expect($(other, "#tb-editor .tb-ed-pending").hidden).toBe(true);
+  });
+
+  it("Propose changes has This is urgent: ticked, the proposal carries urgent: true", async () => {
+    const { w, sent } = editorPage();
+    $<HTMLButtonElement>(w, "#p2 > button.tb-pedit").click();
+    await tick();
+    type(w, "Second paragraph, receive.");
+    propose(w);
+    const box = $<HTMLInputElement>(w, "#tb-ed-urgent");
+    expect(box.type).toBe("checkbox");
+    expect(box.checked).toBe(false);
+    expect(box.closest("label")!.textContent).toBe("This is urgent");
+    expect(box.getAttribute("aria-describedby")).toBe("tb-ed-urgent-hint");
+    expect($(w, "#tb-ed-urgent-hint").textContent).toMatch(/at once, not in their daily summary/);
+    box.checked = true;
+    summarise(w, "Fixed the spelling of receive.");
+    $<HTMLFormElement>(w, "#tb-editor form").requestSubmit();
+    await tick();
+    expect((sent[0] as Record<string, unknown>).urgent).toBe(true);
   });
 
   it("a paragraph edit becomes a paragraph proposal, credited to the signed-in reader", async () => {

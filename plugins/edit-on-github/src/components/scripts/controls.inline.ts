@@ -179,6 +179,10 @@ const openSuggestModal: OpenModal | null = (() => {
 #${OVERLAY_ID} [aria-invalid="true"] { border-color: #B3261E; }
 #${OVERLAY_ID} .tb-sg-err { margin: 0.25rem 0 0; min-height: 0; color: #B3261E; }
 #${OVERLAY_ID} .tb-sg-count { margin: 0.25rem 0 0; color: var(--tb-muted, #6E6E73); }
+/* "This is urgent": a checkbox beside its label, not the full-width input above. */
+#${OVERLAY_ID} .tb-sg-urgent label { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
+#${OVERLAY_ID} input[type="checkbox"] { display: inline-block; width: auto; margin: 0; padding: 0;
+  border: 0; accent-color: var(--tb-accent, #7C6CF0); flex: none; }
 /* Honeypot: clipped the screen-reader-only way, NOT display:none. Bots skip
    display:none fields; this one only works if it looks fillable. */
 #${OVERLAY_ID} .tb-sg-hp { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
@@ -430,6 +434,22 @@ const openSuggestModal: OpenModal | null = (() => {
       hp.setAttribute("aria-hidden", "true");
       hpWrap.append(hpLabel, hp);
 
+      // Urgent: the authors are emailed at once, not in their daily summary.
+      const urgentWrap = document.createElement("div");
+      urgentWrap.className = "tb-sg-field tb-sg-urgent";
+      const urgentLabel = document.createElement("label");
+      const urgent = document.createElement("input");
+      urgent.type = "checkbox";
+      urgent.id = "tb-sg-urgent";
+      urgent.setAttribute("aria-describedby", "tb-sg-urgent-hint");
+      urgentLabel.append(urgent, "This is urgent");
+      const urgentHint = document.createElement("p");
+      urgentHint.className = "tb-sg-count";
+      urgentHint.id = "tb-sg-urgent-hint";
+      urgentHint.textContent =
+        "For a mistake that could mislead or harm readers. The authors hear about it at once, not in their daily summary.";
+      urgentWrap.append(urgentLabel, urgentHint);
+
       const actions = document.createElement("div");
       actions.className = "tb-sg-actions";
       const submitBtn = document.createElement("button");
@@ -480,6 +500,7 @@ const openSuggestModal: OpenModal | null = (() => {
         pathField.wrap,
         ...(asNote ? [] : [suggestionField.wrap]),
         reasoningField.wrap,
+        urgentWrap,
         hpWrap,
         whyNot,
         ...(privacy ? [published] : []),
@@ -662,6 +683,8 @@ const openSuggestModal: OpenModal | null = (() => {
               }
             : {}),
           ...(who ? { identity: who.token } : {}),
+          // Unticked: the key is left out, not false.
+          ...(urgent.checked ? { urgent: true } : {}),
         };
 
         // Honeypot tripped: behave exactly like success, send nothing.
