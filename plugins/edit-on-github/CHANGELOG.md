@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- "This is urgent" (18 Dec 2026): the checkbox was invisible on the books (0px
+  wide): the forms reset its width and border, and Quartz draws checkboxes itself
+  (appearance none, a 16px bordered box). The forms' input rules now leave
+  checkboxes out, and the box is only sized (1rem) and placed, so the book's
+  stylesheet draws it, ticked and unticked. `scripts/check-urgent-checkbox.mjs`
+  checks the drawn box on a built book in the layout workflow.
+
 ### Added
 
 - "This is urgent" (17 Dec 2026): a checkbox, with a hint wired through

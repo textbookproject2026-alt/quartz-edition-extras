@@ -526,10 +526,10 @@ describe("Suggest an edit", () => {
     expect(box.closest("label")!.textContent).toBe("This is urgent");
     expect(box.getAttribute("aria-describedby")).toBe("tb-sg-urgent-hint");
     expect($(w, "#tb-sg-urgent-hint").textContent).toMatch(/at once, not in their daily summary/);
-    // The modal's full-width input rule is overridden for the checkbox.
-    expect(w.document.head.innerHTML).toMatch(
-      /input\[type="checkbox"\] \{ display: inline-block; width: auto;/,
-    );
+    // The modal's full-width input rule leaves the checkbox to the book's stylesheet
+    // (scripts/check-urgent-checkbox.mjs checks the drawn box on a built book).
+    expect(w.document.head.innerHTML).toContain('input:not([type="checkbox"]), #tb-suggest-overlay textarea');
+    expect(w.document.head.innerHTML).toMatch(/input\[type="checkbox"\] \{ width: 1rem; height: 1rem;/);
     box.checked = true;
     $<HTMLInputElement>(w, "#tb-sg-name").value = "A Reader";
     $<HTMLTextAreaElement>(w, "#tb-sg-suggestion").value = '"recieve" should be "receive"';

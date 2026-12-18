@@ -84,6 +84,17 @@ jobs:
           sleep 1
           node test/layout-checks.mjs http://127.0.0.1:8803/ "$RUNNER_TEMP/layout-checks"
 
+      - name: This is urgent (the checkbox, drawn by the book's stylesheet)
+        if: always()
+        env:
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # Run from the builder, where playwright-core is installed.
+          curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$SHA/scripts/check-urgent-checkbox.mjs" -o test/check-urgent-checkbox.mjs
+          node test/serve-static.mjs "$RUNNER_TEMP/site" 8805 &
+          sleep 1
+          node test/check-urgent-checkbox.mjs http://127.0.0.1:8805/ "$RUNNER_TEMP/urgent-checkbox"
+
       - name: Layout checks on the pull request
         if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
@@ -109,5 +120,6 @@ jobs:
           path: |
             ${{ runner.temp }}/phone-layout
             ${{ runner.temp }}/layout-checks
+            ${{ runner.temp }}/urgent-checkbox
           if-no-files-found: ignore
           retention-days: 14

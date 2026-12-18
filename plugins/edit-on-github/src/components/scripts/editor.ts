@@ -246,14 +246,15 @@ ${O} .tb-ed-dialog h2 { margin: 0 0 1rem; font-size: 1.15rem; font-weight: 600; 
 ${O} .tb-ed-field { margin-bottom: 0.9rem; }
 ${O} .tb-ed-field label { display: block; margin-bottom: 0.25rem; font-weight: 600; }
 ${O} .tb-ed-opt { font-weight: 400; color: var(--tb-muted, #6E6E73); }
-${O} .tb-ed-field input, ${O} .tb-ed-field textarea { display: block; width: 100%; box-sizing: border-box; padding: 0.45rem 0.6rem;
+${O} .tb-ed-field input:not([type="checkbox"]), ${O} .tb-ed-field textarea { display: block; width: 100%; box-sizing: border-box; padding: 0.45rem 0.6rem;
   border: 1px solid var(--tb-border, #E6E6E6); border-radius: 6px; background: var(--tb-bg, #FFFFFF); color: var(--tb-ink, #2B2B2B);
   font: inherit; font-size: 1rem; line-height: 1.45; }
 ${O} .tb-ed-field textarea { min-height: 5rem; resize: vertical; }
-/* "This is urgent": a checkbox beside its label, not the full-width input above. */
+/* "This is urgent": a checkbox beside its label. The book's stylesheet draws the box
+   (Quartz: appearance none, its own border and ticked colours); only its size and
+   place are set here, as Quartz's negative margin is for task lists. */
 ${O} .tb-ed-field.tb-ed-urgent label { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
-${O} .tb-ed-field input[type="checkbox"] { display: inline-block; width: auto; margin: 0; padding: 0; border: 0;
-  accent-color: var(--tb-accent, #7C6CF0); flex: none; }
+${O} .tb-ed-field input[type="checkbox"] { width: 1rem; height: 1rem; flex: none; margin: 0; }
 ${O} [aria-invalid="true"] { border-color: #B3261E !important; }
 ${O} .tb-ed-err { margin: 0.25rem 0 0; color: #B3261E; }
 ${O} .tb-ed-who { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 0.9rem; padding: 0.7rem 0.8rem;
