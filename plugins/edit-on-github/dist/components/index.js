@@ -815,7 +815,7 @@ html.tb-history-mode :is(.tb-v-chg, [data-pnum]) { scroll-margin-top: calc(var(-
 /* Framed in the author site's History (?embed=1): the grid, or a page's history bar and text, alone. */
 html.tb-embed :is(.left.sidebar, .right.sidebar, .tb-header-slot, .page-header, .page-footer, footer, .tb-credits-block, .tb-cite-page, #tb-privacy) { display: none !important; }
 html.tb-embed .page > #quartz-body, html.tb-embed .center { margin: 0 !important; padding: 0 0.75rem !important; max-width: none !important; }
-html.tb-old-version :is(.edit-on-github, .tb-suggest-btn, [data-tb-comment], [data-tb-annotate], button.tb-pedit, hypothesis-sidebar, hypothesis-adder, hypothesis-notebook) {
+html.tb-old-version :is(.edit-on-github, .tb-suggest-btn, [data-tb-comment], [data-tb-annotate], button.tb-pedit, button.tb-pnote, hypothesis-sidebar, hypothesis-adder, hypothesis-notebook) {
   display: none !important;
 }
 .tb-dialog {
