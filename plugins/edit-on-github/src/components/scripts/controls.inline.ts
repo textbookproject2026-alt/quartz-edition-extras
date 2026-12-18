@@ -166,7 +166,7 @@ const openSuggestModal: OpenModal | null = (() => {
 #${OVERLAY_ID} .tb-sg-field { margin-bottom: 0.9rem; }
 #${OVERLAY_ID} label { display: block; margin-bottom: 0.25rem; font-weight: 600; }
 #${OVERLAY_ID} .tb-sg-opt { font-weight: 400; color: var(--tb-muted, #6E6E73); }
-#${OVERLAY_ID} input, #${OVERLAY_ID} textarea { display: block; width: 100%; box-sizing: border-box;
+#${OVERLAY_ID} input:not([type="checkbox"]), #${OVERLAY_ID} textarea { display: block; width: 100%; box-sizing: border-box;
   padding: 0.45rem 0.6rem; border: 1px solid var(--tb-border, #E6E6E6); border-radius: 8px;
   background: var(--tb-bg, #FFFFFF); color: var(--tb-ink, #2B2B2B); font-family: inherit;
   font-size: 1rem; /* >=16px equivalent: stops iOS zooming on focus */ line-height: 1.45; }
@@ -179,10 +179,11 @@ const openSuggestModal: OpenModal | null = (() => {
 #${OVERLAY_ID} [aria-invalid="true"] { border-color: #B3261E; }
 #${OVERLAY_ID} .tb-sg-err { margin: 0.25rem 0 0; min-height: 0; color: #B3261E; }
 #${OVERLAY_ID} .tb-sg-count { margin: 0.25rem 0 0; color: var(--tb-muted, #6E6E73); }
-/* "This is urgent": a checkbox beside its label, not the full-width input above. */
+/* "This is urgent": a checkbox beside its label. The book's stylesheet draws the box
+   (Quartz: appearance none, its own border and ticked colours); only its size and
+   place are set here, as Quartz's negative margin is for task lists. */
 #${OVERLAY_ID} .tb-sg-urgent label { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
-#${OVERLAY_ID} input[type="checkbox"] { display: inline-block; width: auto; margin: 0; padding: 0;
-  border: 0; accent-color: var(--tb-accent, #7C6CF0); flex: none; }
+#${OVERLAY_ID} input[type="checkbox"] { width: 1rem; height: 1rem; flex: none; margin: 0; }
 /* Honeypot: clipped the screen-reader-only way, NOT display:none. Bots skip
    display:none fields; this one only works if it looks fillable. */
 #${OVERLAY_ID} .tb-sg-hp { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
