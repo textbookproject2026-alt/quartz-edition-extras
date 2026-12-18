@@ -392,11 +392,44 @@ export const mountBookHistory = async (
         if (Array.isArray(data?.declined)) declined = readDeclined(data.declined);
       })
       .catch(() => {});
+  // "a reader": anonymous proposals from before the Proposed-by trailer (the build has
+  // no GitHub access); the function gives the names they used, one call for up to 30.
+  const readers = Array.from(mount.querySelectorAll<HTMLElement>("[data-reader-sha]"));
+  const shas = [
+    ...new Set(
+      readers.map((r) => r.dataset.readerSha ?? "").filter((x) => /^[0-9a-f]{40}$/.test(x)),
+    ),
+  ].slice(0, 30);
+  const given: Record<string, unknown> =
+    shas.length && revisionEndpoint
+      ? await getJson(
+          revisionUrl(revisionEndpoint, { shas: shas.join(",") }),
+          AbortSignal.timeout(15000),
+        )
+          .then((d) => (d as { names?: Record<string, unknown> } | null)?.names ?? {})
+          .catch(() => ({}))
+      : {};
+  const readerName = (sha: string) => {
+    const n = given[sha];
+    return typeof n === "string" ? n.trim().slice(0, 80) : "";
+  };
   const hide = await hiddenTest(h?.hidden ?? [], [
     ...open.map((o) => o.who?.name ?? ""),
     ...((declined ?? []) as DeclinedItem[]).map((d) => d.who?.name ?? ""),
+    ...shas.map(readerName),
   ]);
-  const nameOf = (who?: { name?: string } | null) => (who?.name && !hide(who.name) ? who.name : "");
+  for (const r of readers) {
+    const n = readerName(r.dataset.readerSha ?? "");
+    if (n && !hide(n)) r.textContent = n;
+  }
+  // A listed author's or editor's GitHub login (history.json `logins`) is shown as their name.
+  const logins = h?.logins ?? {};
+  const nameOf = (who?: { name?: string; github?: string } | null) => {
+    if (!who?.name || hide(who.name)) return "";
+    return (
+      logins[(who.github ?? who.name).toLowerCase()] ?? logins[who.name.toLowerCase()] ?? who.name
+    );
+  };
 
   /** A Coming next row, as the builder draws one. */
   const nrow = (o: {
