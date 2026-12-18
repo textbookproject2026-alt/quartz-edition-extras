@@ -409,9 +409,12 @@ export const mountBookHistory = async (
           .then((d) => (d as { names?: Record<string, unknown> } | null)?.names ?? {})
           .catch(() => ({}))
       : {};
+  // A name the book merged into another (credit-overrides.yml merge:) shows as that one.
+  const aliases = h?.aliases ?? {};
+  const merged = (n: string) => aliases[nameKey(n.replace(/^@/, ""))] ?? n;
   const readerName = (sha: string) => {
     const n = given[sha];
-    return typeof n === "string" ? n.trim().slice(0, 80) : "";
+    return typeof n === "string" ? merged(n.trim().slice(0, 80)) : "";
   };
   const hide = await hiddenTest(h?.hidden ?? [], [
     ...open.map((o) => o.who?.name ?? ""),
@@ -427,7 +430,9 @@ export const mountBookHistory = async (
   const nameOf = (who?: { name?: string; github?: string } | null) => {
     if (!who?.name || hide(who.name)) return "";
     return (
-      logins[(who.github ?? who.name).toLowerCase()] ?? logins[who.name.toLowerCase()] ?? who.name
+      logins[(who.github ?? who.name).toLowerCase()] ??
+      logins[who.name.toLowerCase()] ??
+      merged(who.name)
     );
   };
 

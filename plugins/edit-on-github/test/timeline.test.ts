@@ -289,14 +289,19 @@ describe("the book's /history page", () => {
 
   it("an anonymous reader's change: the name they gave, from the function (never a hidden one)", async () => {
     const r = (c: string) => c.repeat(40);
-    readerNames = { [r("1")]: "Caroline", [r("2")]: "Claude (test)" };
-    const page = `<div class="tb-rc" id="tb-rc" data-tb-book-history><section class="tb-rc-month" id="m-2026-01"><ol><li class="tb-vrow" id="v-a-1" data-state="published" data-page="a"><span class="tb-vrow-sum">s</span><span class="tb-vrow-people"><span class="tb-person" data-reader-sha="${r("1")}">a reader</span>, <span class="tb-person" data-reader-sha="${r("2")}">a reader</span></span></li></ol></section></div>`;
+    readerNames = { [r("1")]: "Caroline", [r("2")]: "Claude (test)", [r("3")]: "Caz" };
+    const page = `<div class="tb-rc" id="tb-rc" data-tb-book-history><section class="tb-rc-month" id="m-2026-01"><ol><li class="tb-vrow" id="v-a-1" data-state="published" data-page="a"><span class="tb-vrow-sum">s</span><span class="tb-vrow-people"><span class="tb-person" data-reader-sha="${r("1")}">a reader</span>, <span class="tb-person" data-reader-sha="${r("2")}">a reader</span>, <span class="tb-person" data-reader-sha="${r("3")}">a reader</span></span></li></ol></section></div>`;
+    BUILT.aliases = { caz: "Caroline Laschkolnig" };
     try {
       const asked = await mount("/history", {}, undefined, undefined, page);
       expect(asked.filter((u) => u.includes("shas=")).length).toBe(1);
-      expect(document.querySelector(".tb-vrow-people")!.textContent).toBe("Caroline, a reader");
+      // "Caz" merged into "Caroline Laschkolnig" (history.json aliases).
+      expect(document.querySelector(".tb-vrow-people")!.textContent).toBe(
+        "Caroline, a reader, Caroline Laschkolnig",
+      );
     } finally {
       readerNames = {};
+      delete BUILT.aliases;
     }
   });
 

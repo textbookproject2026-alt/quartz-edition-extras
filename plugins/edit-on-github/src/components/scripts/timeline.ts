@@ -63,6 +63,8 @@ export interface BookHistory {
   hidden?: string[];
   /** Listed authors' and editors' GitHub logins (lower-cased) -> their names. */
   logins?: Record<string, string>;
+  /** Merged names (credit-overrides.yml), by nameKey -> the name they show as. */
+  aliases?: Record<string, string>;
 }
 
 /** As the builder makes them (lib.mjs filterKey): an id, a query value and a CSS value. */
