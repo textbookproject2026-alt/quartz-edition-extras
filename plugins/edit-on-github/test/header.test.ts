@@ -6,7 +6,19 @@ import { Window } from "happy-dom";
 import { renderToString } from "preact-render-to-string";
 import type { QuartzComponentProps } from "@quartz-community/types";
 import EditOnGitHub, { SUBTITLES, folderName, rootOf } from "../src/components/EditOnGitHub";
-import { apa, apaName, attribution, bibtex, citeKey, creditNames, cslJson, plain, ris, scoped, splitAuthors } from "../src/components/scripts/cite";
+import {
+  apa,
+  apaName,
+  attribution,
+  bibtex,
+  citeKey,
+  creditNames,
+  cslJson,
+  plain,
+  ris,
+  scoped,
+  splitAuthors,
+} from "../src/components/scripts/cite";
 import type { CiteData } from "../src/components/scripts/cite";
 import { roleBadge } from "../src/components/scripts/roles";
 
@@ -29,7 +41,12 @@ const render = (
 ) =>
   renderToString(
     EditOnGitHub(opts)({
-      fileData: { relativePath, filePath: "book/" + relativePath, slug: relativePath.replace(/\.md$/, ""), frontmatter },
+      fileData: {
+        relativePath,
+        filePath: "book/" + relativePath,
+        slug: relativePath.replace(/\.md$/, ""),
+        frontmatter,
+      },
       cfg: { pageTitle: "Ontology for Social Research" },
     } as unknown as QuartzComponentProps) as never,
   );
@@ -43,12 +60,27 @@ afterEach(async () => {
 /** A page with the header, Quartz's search and backlinks, optional prefs/annotations stubs. */
 const page = (
   html = render(),
-  { prefs = true, explained = false, backlinks = 1, storage = true, popover = false, quartzBar = false } = {},
+  {
+    prefs = true,
+    explained = false,
+    backlinks = 1,
+    storage = true,
+    popover = false,
+    quartzBar = false,
+  } = {},
 ) => {
   const w = new Window({ url: "https://book.example.org/chapters/chapter-03" }) as unknown as Page;
-  if (!storage) Object.defineProperty(w, "localStorage", { get: () => { throw new Error("denied") } });
+  if (!storage)
+    Object.defineProperty(w, "localStorage", {
+      get: () => {
+        throw new Error("denied");
+      },
+    });
   else if (explained) w.localStorage.setItem("tb-contribute-explained", "1");
-  const links = Array.from({ length: backlinks }, (_, i) => `<li><a class="internal" href="x${i}">X${i}</a></li>`).join("");
+  const links = Array.from(
+    { length: backlinks },
+    (_, i) => `<li><a class="internal" href="x${i}">X${i}</a></li>`,
+  ).join("");
   w.document.write(
     `<html><head></head><body><div class="left sidebar"><div class="search"><button class="search-button"></button></div>` +
       (quartzBar
@@ -90,10 +122,13 @@ const page = (
   opened.push(w);
   return w;
 };
-const $ = <T extends Element = HTMLElement>(w: Page, sel: string) => w.document.querySelector(sel) as unknown as T;
+const $ = <T extends Element = HTMLElement>(w: Page, sel: string) =>
+  w.document.querySelector(sel) as unknown as T;
 const key = (w: Page, k: string, target?: Element) => {
   const e = new w.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true });
-  ((target ?? w.document.activeElement ?? w.document.body) as unknown as EventTarget).dispatchEvent(e as never);
+  ((target ?? w.document.activeElement ?? w.document.body) as unknown as EventTarget).dispatchEvent(
+    e as never,
+  );
 };
 const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 const items = (w: Page, menu: string) =>
@@ -108,7 +143,11 @@ describe("A. the sticky header", () => {
     expect($(w, ".tb-hdr-title").getAttribute("href")).toBe("../");
     expect($(w, ".tb-hdr-crumbs a").textContent).toBe("Chapters");
     expect($(w, ".tb-hdr-crumbs a").getAttribute("href")).toBe("../chapters/");
-    const shown = Array.from(w.document.querySelectorAll(".tb-hdr-actions > .tb-hdr-btn, .tb-hdr-actions > .tb-hdr-wrap > .tb-hdr-btn"))
+    const shown = Array.from(
+      w.document.querySelectorAll(
+        ".tb-hdr-actions > .tb-hdr-btn, .tb-hdr-actions > .tb-hdr-wrap > .tb-hdr-btn",
+      ),
+    )
       .filter((b) => !(b as unknown as HTMLElement).hidden)
       .map((b) => b.querySelector(".tb-hdr-label")!.textContent);
     expect(shown).toEqual(["Search", "Contribute ▾", "Annotate", "Appearance", "More"]);
@@ -119,13 +158,19 @@ describe("A. the sticky header", () => {
     expect(css).toMatch(/\.tb-header \{\s*position: sticky;\s*top: 0;\s*z-index: 2;/);
     expect(css).toContain(".center > .page-header > .popover-hint { display: contents; }");
     expect(css).toContain(".page > #quartz-body > .sidebar.right { z-index: 1; }");
-    expect(css).toMatch(/\.sidebar:has\(\.search-container\.active, \.global-graph-outer\.active\),\s*html\.mobile-no-scroll [^{]*\{ z-index: 3; \}/);
-    expect(css).toMatch(/@media \(max-width: 800px\) \{[^}]*\.sidebar\.right \{ position: relative; \}/);
+    expect(css).toMatch(
+      /\.sidebar:has\(\.search-container\.active, \.global-graph-outer\.active\),\s*html\.mobile-no-scroll [^{]*\{ z-index: 3; \}/,
+    );
+    expect(css).toMatch(
+      /@media \(max-width: 800px\) \{[^}]*\.sidebar\.right \{ position: relative; \}/,
+    );
     // Icons only when the header itself is narrow: a phone, or beside the open sidebar.
     expect(css).toContain("container: tb-header / inline-size;");
     const narrow = css.slice(css.indexOf("@container tb-header (max-width: 640px)"));
     expect(narrow).toMatch(/\.tb-hdr-label \{[^}]*clip-path: inset\(50%\)/);
-    expect(css).toMatch(/@media print \{ \.tb-header, \.tb-dialog \{ display: none !important; \} \}/);
+    expect(css).toMatch(
+      /@media print \{ \.tb-header, \.tb-dialog \{ display: none !important; \} \}/,
+    );
   });
 
   it("has Quartz's explorer menu and reader mode as its own buttons, pressing Quartz's", async () => {
@@ -181,7 +226,9 @@ describe("A. the sticky header", () => {
     const w = page(undefined, { explained: true });
     const header = $(w, ".tb-header");
     let content = 900;
-    Object.defineProperty(header, "scrollWidth", { get: () => (header.classList.contains("tb-hdr-icons") ? 500 : content) });
+    Object.defineProperty(header, "scrollWidth", {
+      get: () => (header.classList.contains("tb-hdr-icons") ? 500 : content),
+    });
     Object.defineProperty(header, "clientWidth", { get: () => 600 });
     w.dispatchEvent(new w.Event("resize"));
     await tick(40);
@@ -209,8 +256,16 @@ describe("C. Appearance", () => {
     aa.focus();
     aa.click();
     expect(aa.getAttribute("aria-expanded")).toBe("true");
-    const legends = Array.from(w.document.querySelectorAll("#tb-appearance legend")).map((l) => l.textContent);
-    expect(legends).toEqual(["Text size", "Width", "Theme", "Paragraph numbers", "Public annotations"]);
+    const legends = Array.from(w.document.querySelectorAll("#tb-appearance legend")).map(
+      (l) => l.textContent,
+    );
+    expect(legends).toEqual([
+      "Text size",
+      "Width",
+      "Theme",
+      "Paragraph numbers",
+      "Public annotations",
+    ]);
     expect((w.document.activeElement as unknown as HTMLInputElement).value).toBe("standard");
     const large = $<HTMLInputElement>(w, 'input[name="tb-pref-text"][value="large"]');
     large.checked = true;
@@ -218,7 +273,10 @@ describe("C. Appearance", () => {
     const off = $<HTMLInputElement>(w, 'input[name="tb-pref-numbers"][value="off"]');
     off.checked = true;
     off.dispatchEvent(new w.Event("change") as never);
-    expect(w.prefSets).toEqual([["text", "large"], ["numbers", "off"]]);
+    expect(w.prefSets).toEqual([
+      ["text", "large"],
+      ["numbers", "off"],
+    ]);
     expect(w.calls).toContainEqual(["paragraph_numbers_toggled", { to: "off" }]);
     key(w, "Escape", large as unknown as Element);
     expect($(w, "#tb-appearance").hidden).toBe(true);
@@ -269,7 +327,10 @@ describe("D. Contribute", () => {
     ]);
     expect(list).toEqual([
       ["Edit this page", "GitHub sign-in · reviewed before it's published"],
-      ["Note to the authors", "No account · goes to the authors as a GitHub issue, visible on the book's repository, not on this page"],
+      [
+        "Note to the authors",
+        "No account · goes to the authors as a GitHub issue, visible on the book's repository, not on this page",
+      ],
       ["Public comment", "Hypothes.is account · anyone reading the book can see it"],
       ["How contributing works", SUBTITLES.explain],
     ]);
@@ -342,12 +403,20 @@ describe("E. the explainer", () => {
     expect(d.getAttribute("aria-label")).toBe("How contributing works");
     expect($(w, "#tb-contribute-menu").hidden).toBe(true);
     const text = d.textContent!;
-    for (const route of ["Edit this page", "Note to the authors", "Public comment"]) expect(text).toContain(route);
+    for (const route of ["Edit this page", "Note to the authors", "Public comment"])
+      expect(text).toContain(route);
     expect(text).toContain("Who sees it");
     const hrefs = Array.from(d.querySelectorAll("a")).map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(["https://github.com/signup", "https://hypothes.is/signup", "https://hypothes.is/logout", "../how-to-comment"]);
+    expect(hrefs).toEqual([
+      "https://github.com/signup",
+      "https://hypothes.is/signup",
+      "https://hypothes.is/logout",
+      "../how-to-comment",
+    ]);
     // Continue carries on to the menu.
-    const go = Array.from(d.querySelectorAll("button")).find((b) => b.textContent === "Continue to Contribute")!;
+    const go = Array.from(d.querySelectorAll("button")).find(
+      (b) => b.textContent === "Continue to Contribute",
+    )!;
     go.click();
     expect($(w, "dialog.tb-dialog")).toBeNull();
     expect($(w, "#tb-contribute-menu").hidden).toBe(false);
@@ -370,14 +439,20 @@ describe("E. the explainer", () => {
     expect(w.annoCalls).toEqual(["open"]);
     $<HTMLButtonElement>(w, "[data-tb-explain]").click();
     const again = $(w, "dialog.tb-dialog");
-    expect(Array.from(again.querySelectorAll("button")).map((b) => b.textContent)).toEqual(["×", "Close"]);
+    expect(Array.from(again.querySelectorAll("button")).map((b) => b.textContent)).toEqual([
+      "×",
+      "Close",
+    ]);
   });
 
   it("a book without the public layer: margin comments in groups, or none without a client", () => {
     const routes = (w: Page) => {
       $<HTMLButtonElement>(w, "[data-tb-explain]").click();
       const d = $(w, "dialog.tb-dialog");
-      return { titles: [...d.querySelectorAll("h3")].map((h) => h.textContent), text: d.textContent! };
+      return {
+        titles: [...d.querySelectorAll("h3")].map((h) => h.textContent),
+        text: d.textContent!,
+      };
     };
     const groups = page(undefined, { explained: true });
     groups.eval("window.tbAnnotations.groupsOnly = true");
@@ -385,7 +460,9 @@ describe("E. the explainer", () => {
     const g = routes(groups);
     expect(g.titles).toEqual(["Edit this page", "Note to the authors", "Comment in the margin"]);
     expect(g.text).toContain("Public comments are switched off on this book.");
-    const sw = [...groups.document.querySelectorAll("dialog.tb-dialog a")].find((a) => a.textContent === "Switch account ↗");
+    const sw = [...groups.document.querySelectorAll("dialog.tb-dialog a")].find(
+      (a) => a.textContent === "Switch account ↗",
+    );
     expect(sw?.getAttribute("href")).toBe("https://hypothes.is/logout");
     expect(g.text).not.toContain("Anyone on the internet");
     const none = page(undefined, { explained: true, prefs: false });
@@ -396,7 +473,9 @@ describe("E. the explainer", () => {
     expect($(one, "dialog.tb-dialog p").textContent).toBe(
       "There is one way to help with this edition: suggest a change on GitHub. Below: who sees what you write, and which account you need.",
     );
-    expect(items(none, "#tb-contribute-menu").map((i) => i.querySelector(".tb-mi-t")!.textContent)).not.toContain("Public comment");
+    expect(
+      items(none, "#tb-contribute-menu").map((i) => i.querySelector(".tb-mi-t")!.textContent),
+    ).not.toContain("Public comment");
   });
 
   it("every variant's opening sentence: books and editions, comments off, in groups and public", () => {
@@ -405,12 +484,18 @@ describe("E. the explainer", () => {
       if (comments === "groups") w.eval("window.tbAnnotations.groupsOnly = true");
       $<HTMLButtonElement>(w, "[data-tb-explain]").click();
       const d = $(w, "dialog.tb-dialog");
-      return [d.querySelector("p")!.textContent, [...d.querySelectorAll("h3")].map((h) => h.textContent)];
+      return [
+        d.querySelector("p")!.textContent,
+        [...d.querySelectorAll("h3")].map((h) => h.textContent),
+      ];
     };
     const differ = "They differ in who sees what you write, and in which account you need.";
     const book = render({ ...BOOK, editor: true });
     const edition = render({ repo: "o/r" });
-    expect(intro(book, "off")).toEqual([`There are two ways to help with this book. ${differ}`, ["Edit this page", "Note to the authors"]]);
+    expect(intro(book, "off")).toEqual([
+      `There are two ways to help with this book. ${differ}`,
+      ["Edit this page", "Note to the authors"],
+    ]);
     expect(intro(book, "groups")).toEqual([
       `There are three ways to help with this book. ${differ}`,
       ["Edit this page", "Note to the authors", "Comment in the margin"],
@@ -423,14 +508,24 @@ describe("E. the explainer", () => {
       "There is one way to help with this edition: suggest a change on GitHub. Below: who sees what you write, and which account you need.",
       ["Edit on GitHub"],
     ]);
-    expect(intro(edition, "groups")).toEqual([`There are two ways to help with this edition. ${differ}`, ["Edit on GitHub", "Comment in the margin"]]);
-    expect(intro(edition, "public")).toEqual([`There are two ways to help with this edition. ${differ}`, ["Edit on GitHub", "Public comment"]]);
+    expect(intro(edition, "groups")).toEqual([
+      `There are two ways to help with this edition. ${differ}`,
+      ["Edit on GitHub", "Comment in the margin"],
+    ]);
+    expect(intro(edition, "public")).toEqual([
+      `There are two ways to help with this edition. ${differ}`,
+      ["Edit on GitHub", "Public comment"],
+    ]);
   });
 
   it("a book waiting for its class group: Comment in the margin is in Contribute, greyed out, and does nothing", () => {
-    const w = new Window({ url: "https://book.example.org/chapters/chapter-03" }) as unknown as Page;
+    const w = new Window({
+      url: "https://book.example.org/chapters/chapter-03",
+    }) as unknown as Page;
     w.localStorage.setItem("tb-contribute-explained", "1");
-    w.document.write(`<html><head></head><body>${render()}<article><p data-pnum="1">One.</p></article></body></html>`);
+    w.document.write(
+      `<html><head></head><body>${render()}<article><p data-pnum="1">One.</p></article></body></html>`,
+    );
     w.calls = [];
     w.eval("window.tbTrack = function () {}; window.tbCommentsComing = true");
     w.eval(script);
@@ -450,21 +545,35 @@ describe("E. the explainer", () => {
     const routes = (w: Page) => {
       $<HTMLButtonElement>(w, "[data-tb-explain]").click();
       const d = $(w, "dialog.tb-dialog");
-      return { intro: d.querySelector("p")!.textContent, titles: [...d.querySelectorAll("h3")].map((h) => h.textContent), text: d.textContent! };
+      return {
+        intro: d.querySelector("p")!.textContent,
+        titles: [...d.querySelectorAll("h3")].map((h) => h.textContent),
+        text: d.textContent!,
+      };
     };
     const book = routes(page(undefined, { explained: true }));
-    expect(book.intro).toBe("There are three ways to help with this book. They differ in who sees what you write, and in which account you need.");
+    expect(book.intro).toBe(
+      "There are three ways to help with this book. They differ in who sees what you write, and in which account you need.",
+    );
     expect(book.titles).toEqual(["Edit this page", "Note to the authors", "Public comment"]);
-    expect(book.text).toContain("Who sees it: The authors. It becomes a public issue on the book's GitHub repository, showing your name. It doesn't appear on this page.");
+    expect(book.text).toContain(
+      "Who sees it: The authors. It becomes a public issue on the book's GitHub repository, showing your name. It doesn't appear on this page.",
+    );
     expect(book.text).toContain("Account: None. You give your name.");
-    expect(book.text).toContain("Who sees it: Anyone on the internet, with your Hypothes.is username.");
+    expect(book.text).toContain(
+      "Who sees it: Anyone on the internet, with your Hypothes.is username.",
+    );
     expect(book.text).not.toMatch(/email/i);
     // An edition: no editor, no suggest form.
     const edition = routes(page(render({ repo: "o/r" }), { explained: true }));
-    expect(edition.intro).toBe("There are two ways to help with this edition. They differ in who sees what you write, and in which account you need.");
+    expect(edition.intro).toBe(
+      "There are two ways to help with this edition. They differ in who sees what you write, and in which account you need.",
+    );
     expect(edition.titles).toEqual(["Edit on GitHub", "Public comment"]);
     expect(edition.text).not.toContain("Note to the authors");
-    expect(edition.text).toContain("Who sees it: The edition's maintainers review it. The proposal is public on the edition's GitHub repository and shows your GitHub username.");
+    expect(edition.text).toContain(
+      "Who sees it: The edition's maintainers review it. The proposal is public on the edition's GitHub repository and shows your GitHub username.",
+    );
     // The same on a page with no source file of its own.
     const listing = render(BOOK, "chapters/index.md", {});
     expect(listing).toContain('data-routes="edit note comment"');
@@ -483,7 +592,10 @@ describe("E. the explainer", () => {
 
 describe("the type badge", () => {
   it("names what kind of text it is beside the title; nothing for an edition", () => {
-    expect(page(render({ ...BOOK, type: "paper" })).document.querySelector(".tb-type-badge")?.textContent).toBe("Paper");
+    expect(
+      page(render({ ...BOOK, type: "paper" })).document.querySelector(".tb-type-badge")
+        ?.textContent,
+    ).toBe("Paper");
     expect(page(render(BOOK)).document.querySelector(".tb-type-badge")).toBeNull();
   });
 });
@@ -500,24 +612,41 @@ describe("F. the ⋯ menu", () => {
       "Download as Markdown",
       "View source ↗",
     ]);
-    expect(list[5]!.getAttribute("href")).toBe(`https://github.com/o/r/blob/${SHA}/chapters/chapter-03.md`);
+    expect(list[5]!.getAttribute("href")).toBe(
+      `https://github.com/o/r/blob/${SHA}/chapters/chapter-03.md`,
+    );
     expect(list[4]!.getAttribute("data-tb-download")).toBe(
       `https://raw.githubusercontent.com/o/r/${SHA}/chapters/chapter-03.md`,
     );
   });
 
-  it("Page statistics (and Book statistics on the front page): the platform dashboard, filtered", () => {
-    const stats = { ...BOOK, statsUrl: "https://plausible.io/share/confused4now.org?auth=k", statsHost: "book.example.org" };
+  it("Book statistics on every page, opening on this page; no Page statistics", () => {
+    const stats = {
+      ...BOOK,
+      statsUrl: "https://plausible.io/confused4now.org",
+      statsHost: "book.example.org",
+    };
     const w = page(render(stats), { explained: true });
-    const pg = items(w, "#tb-more-menu").find((i) => i.textContent?.includes("Page statistics"))!;
-    expect(pg.getAttribute("href")).toBe(
-      "https://plausible.io/share/confused4now.org?auth=k&f=is,hostname,book.example.org&f=is,page,/chapters/chapter-03",
+    const list = items(w, "#tb-more-menu");
+    expect(list.some((i) => /Page statistics/.test(i.textContent ?? ""))).toBe(false);
+    const book = list.find((i) => i.textContent?.includes("Book statistics"))!;
+    // The book's hostname and this page: removing the page filter there shows the whole book.
+    expect(book.getAttribute("href")).toBe(
+      "https://plausible.io/confused4now.org?f=is,hostname,book.example.org&f=is,page,/chapters/chapter-03",
     );
-    expect(items(w, "#tb-more-menu").some((i) => i.textContent?.includes("Book statistics"))).toBe(false);
-    const front = page(render({ ...stats, statsUrl: "https://plausible.io/confused4now.org" }, "index.md"), { explained: true });
-    const book = items(front, "#tb-more-menu").find((i) => i.textContent?.includes("Book statistics"))!;
-    expect(book.getAttribute("href")).toBe("https://plausible.io/confused4now.org?f=is,hostname,book.example.org");
-    expect(items(front, "#tb-more-menu").find((i) => i.textContent?.includes("Page statistics"))!.getAttribute("href")).toMatch(/f=is,page,\/$/);
+    expect(book.getAttribute("target")).toBe("_blank");
+    // The front page: the book alone.
+    const front = page(render(stats, "index.md"), { explained: true });
+    const fb = items(front, "#tb-more-menu").filter((i) => /statistics/.test(i.textContent ?? ""));
+    expect(fb.map((i) => i.getAttribute("href"))).toEqual([
+      "https://plausible.io/confused4now.org?f=is,hostname,book.example.org",
+    ]);
+    // No dashboard (a test book, a preview): none.
+    expect(
+      items(page(render(BOOK), { explained: true }), "#tb-more-menu").some((i) =>
+        /statistics/.test(i.textContent ?? ""),
+      ),
+    ).toBe(false);
   });
 
   it("Donate in ⋯ only with a donation link: PayPal, in a new tab, with no referrer", () => {
@@ -534,7 +663,9 @@ describe("F. the ⋯ menu", () => {
 
   it("no statistics where the site isn't counted", () => {
     const w = page(render(BOOK), { explained: true });
-    expect(items(w, "#tb-more-menu").some((i) => /statistics/.test(i.textContent ?? ""))).toBe(false);
+    expect(items(w, "#tb-more-menu").some((i) => /statistics/.test(i.textContent ?? ""))).toBe(
+      false,
+    );
   });
 
   it("Cite gives APA 7 and the licence's attribution, each with a copy button", () => {
@@ -544,26 +675,36 @@ describe("F. the ⋯ menu", () => {
     const heads = Array.from(d.querySelectorAll("h3")).map((h) => h.textContent);
     expect(heads).toEqual(["APA 7", "Attribution (CC BY-SA 4.0)"]);
     const [ref, attr] = Array.from(d.querySelectorAll(".tb-cite-text")).map((p) => p.textContent);
-    expect(ref).toMatch(/^Sommer, B\., & Laschkolnig, C\. \(n\.d\.\)\. Introduction\. In Ontology for Social Research\. Retrieved \w+ \d+, \d{4}, from https:\/\/book\.example\.org\/chapters\/chapter-03$/);
+    expect(ref).toMatch(
+      /^Sommer, B\., & Laschkolnig, C\. \(n\.d\.\)\. Introduction\. In Ontology for Social Research\. Retrieved \w+ \d+, \d{4}, from https:\/\/book\.example\.org\/chapters\/chapter-03$/,
+    );
     expect(d.querySelector(".tb-cite-text i")!.textContent).toBe("Ontology for Social Research");
     expect(attr).toBe(
       "“Introduction” by Brandon Sommer, Caroline Laschkolnig, from Ontology for Social Research, https://book.example.org/chapters/chapter-03, is licensed under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).",
     );
-    expect(Array.from(d.querySelectorAll("button")).filter((b) => b.textContent === "Copy")).toHaveLength(2);
+    expect(
+      Array.from(d.querySelectorAll("button")).filter((b) => b.textContent === "Copy"),
+    ).toHaveLength(2);
   });
 
   it("Cite, on a book with the builder's data: scope, style, copy, files; the attribution kept", async () => {
     const w = page(undefined, { explained: true });
-    w.document.head.insertAdjacentHTML("beforeend", `<script type="application/json" id="tb-cite">${JSON.stringify(CITE)}</script>`);
+    w.document.head.insertAdjacentHTML(
+      "beforeend",
+      `<script type="application/json" id="tb-cite">${JSON.stringify(CITE)}</script>`,
+    );
     $<HTMLButtonElement>(w, "[data-tb-cite]").click();
     const d = $(w, "dialog.tb-dialog");
-    const radios = (name: string) => Array.from(d.querySelectorAll<HTMLInputElement>(`input[name=${name}]`));
+    const radios = (name: string) =>
+      Array.from(d.querySelectorAll<HTMLInputElement>(`input[name=${name}]`));
     const labels = (name: string) => radios(name).map((r) => r.parentElement!.textContent);
     expect(labels("tb-cite-scope")).toEqual(["This paragraph (¶1)", "This page", "Whole book"]);
     expect(labels("tb-cite-style")).toEqual(["APA 7", "Chicago", "MLA", "Harvard"]);
     expect(radios("tb-cite-scope").find((r) => r.checked)!.value).toBe("chapter");
     const text = () => d.querySelector(".tb-cite-text")!.textContent;
-    expect(text()).toBe("Sommer, B. (2026). Introduction. In Ontology. Confused for Now. https://book.example.org/chapters/chapter-03");
+    expect(text()).toBe(
+      "Sommer, B. (2026). Introduction. In Ontology. Confused for Now. https://book.example.org/chapters/chapter-03",
+    );
     expect(d.querySelector(".tb-cite-text i")!.textContent).toBe("Ontology");
     const pick = (name: string, value: string) => {
       const r = radios(name).find((x) => x.value === value)!;
@@ -571,40 +712,70 @@ describe("F. the ⋯ menu", () => {
       r.dispatchEvent(new w.Event("change") as never);
     };
     pick("tb-cite-style", "harvard");
-    const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-    expect(text()).toBe(`Sommer, B. (2026) ‘Introduction’, Ontology. Available at: https://book.example.org/chapters/chapter-03 (Accessed: ${today}).`);
+    const today = new Date().toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+    expect(text()).toBe(
+      `Sommer, B. (2026) ‘Introduction’, Ontology. Available at: https://book.example.org/chapters/chapter-03 (Accessed: ${today}).`,
+    );
     expect(w.localStorage.getItem("tb-cite-style")).toBe("harvard");
     pick("tb-cite-scope", "paragraph");
-    expect(text()).toContain("https://book.example.org/chapters/chapter-03#p1 (para. 1) (Accessed:");
+    expect(text()).toContain(
+      "https://book.example.org/chapters/chapter-03#p1 (para. 1) (Accessed:",
+    );
     pick("tb-cite-scope", "book");
-    expect(text()).toMatch(/^Sommer, B\. \(2026\) Ontology\. Available at: https:\/\/book\.example\.org\/ /);
+    expect(text()).toMatch(
+      /^Sommer, B\. \(2026\) Ontology\. Available at: https:\/\/book\.example\.org\/ /,
+    );
     // Files, made here from the CSL-JSON, named by the page and scope.
     const saved: string[] = [];
     const create = w.document.createElement.bind(w.document);
     (w.document as unknown as { createElement: unknown }).createElement = (t: string) => {
       const n = create(t);
-      if (t === "a") n.addEventListener("click", (e: Event) => (saved.push((n as HTMLAnchorElement).download), e.preventDefault()));
+      if (t === "a")
+        n.addEventListener(
+          "click",
+          (e: Event) => (saved.push((n as HTMLAnchorElement).download), e.preventDefault()),
+        );
       return n;
     };
-    const files = Array.from(d.querySelectorAll(".tb-cite-files button")) as unknown as HTMLButtonElement[];
+    const files = Array.from(
+      d.querySelectorAll(".tb-cite-files button"),
+    ) as unknown as HTMLButtonElement[];
     expect(files.map((b) => b.textContent)).toEqual(["BibTeX", "RIS", "CSL-JSON"]);
     pick("tb-cite-scope", "paragraph");
     for (const b of files) b.click();
     expect(saved).toEqual(["chapter-03-p1.bib", "chapter-03-p1.ris", "chapter-03-p1.json"]);
-    expect(Array.from(d.querySelectorAll("h3")).map((h) => h.textContent)).toEqual(["Attribution (CC BY-SA 4.0)"]);
+    expect(Array.from(d.querySelectorAll("h3")).map((h) => h.textContent)).toEqual([
+      "Attribution (CC BY-SA 4.0)",
+    ]);
   });
 
   it("Cite opens on the paragraph the address names; the front page has only the book", () => {
     const w = page(undefined, { explained: true });
     w.history.replaceState(null, "", "#p1");
-    w.document.head.insertAdjacentHTML("beforeend", `<script type="application/json" id="tb-cite">${JSON.stringify(CITE)}</script>`);
+    w.document.head.insertAdjacentHTML(
+      "beforeend",
+      `<script type="application/json" id="tb-cite">${JSON.stringify(CITE)}</script>`,
+    );
     $<HTMLButtonElement>(w, "[data-tb-cite]").click();
-    const checked = (w.document.querySelector("dialog input[name=tb-cite-scope]:checked") as unknown as HTMLInputElement).value;
+    const checked = (
+      w.document.querySelector(
+        "dialog input[name=tb-cite-scope]:checked",
+      ) as unknown as HTMLInputElement
+    ).value;
     expect(checked).toBe("paragraph");
     const front = page(undefined, { explained: true });
-    front.document.head.insertAdjacentHTML("beforeend", `<script type="application/json" id="tb-cite">${JSON.stringify({ ...CITE, chapter: null, styles: { book: CITE.styles.book } })}</script>`);
+    front.document.head.insertAdjacentHTML(
+      "beforeend",
+      `<script type="application/json" id="tb-cite">${JSON.stringify({ ...CITE, chapter: null, styles: { book: CITE.styles.book } })}</script>`,
+    );
     $<HTMLButtonElement>(front, "[data-tb-cite]").click();
-    const scopes = Array.from(front.document.querySelectorAll("dialog input[name=tb-cite-scope]")).map((r) => (r as unknown as HTMLInputElement).value);
+    const scopes = Array.from(
+      front.document.querySelectorAll("dialog input[name=tb-cite-scope]"),
+    ).map((r) => (r as unknown as HTMLInputElement).value);
     expect(scopes).toEqual(["book"]);
   });
 
@@ -612,7 +783,10 @@ describe("F. the ⋯ menu", () => {
     const title = `<div class="page-header"><div class="popover-hint"><h1 class="article-title">Introduction</h1><p class="tb-byline">By B</p><p class="content-meta"><span>3 min read</span></p></div></div>`;
     const w = page(title + render(), { explained: true });
     w.history.replaceState(null, "", "#p1");
-    w.document.head.insertAdjacentHTML("beforeend", `<script type="application/json" id="tb-cite">${JSON.stringify(CITE)}</script>`);
+    w.document.head.insertAdjacentHTML(
+      "beforeend",
+      `<script type="application/json" id="tb-cite">${JSON.stringify(CITE)}</script>`,
+    );
     const btn = $<HTMLButtonElement>(w, ".page-header .content-meta + button.tb-cite-page");
     expect(btn.textContent).toBe("Cite this page");
     btn.click();
@@ -626,16 +800,34 @@ describe("F. the ⋯ menu", () => {
 
   it("Download, on a book with the builder's files: this page's PDF and EPUB, the book's three, and the Markdown", () => {
     const files = {
-      chapter: { pdf: "/downloads/b-chapter-03-2026-10-08.pdf", epub: "/downloads/b-chapter-03-2026-10-08.epub" },
-      book: { pdf: "/downloads/b-2026-10-08.pdf", epub: "/downloads/b-2026-10-08.epub", odt: "/downloads/b-2026-10-08.odt" },
+      chapter: {
+        pdf: "/downloads/b-chapter-03-2026-10-08.pdf",
+        epub: "/downloads/b-chapter-03-2026-10-08.epub",
+      },
+      book: {
+        pdf: "/downloads/b-2026-10-08.pdf",
+        epub: "/downloads/b-2026-10-08.epub",
+        odt: "/downloads/b-2026-10-08.odt",
+      },
     };
-    const w = page(`<script type="application/json" id="tb-downloads">${JSON.stringify(files)}</script>${render()}`, { explained: true });
+    const w = page(
+      `<script type="application/json" id="tb-downloads">${JSON.stringify(files)}</script>${render()}`,
+      { explained: true },
+    );
     const item = $<HTMLButtonElement>(w, "[data-tb-download]");
     expect(item.textContent).toBe("Download…");
     item.click();
     const d = $(w, "dialog.tb-dialog");
-    expect(Array.from(d.querySelectorAll("h3")).map((h) => h.textContent)).toEqual(["This page", "Whole book", "Source"]);
-    const links = Array.from(d.querySelectorAll("a.tb-btn")).map((a) => [a.textContent, a.getAttribute("href"), a.hasAttribute("download")]);
+    expect(Array.from(d.querySelectorAll("h3")).map((h) => h.textContent)).toEqual([
+      "This page",
+      "Whole book",
+      "Source",
+    ]);
+    const links = Array.from(d.querySelectorAll("a.tb-btn")).map((a) => [
+      a.textContent,
+      a.getAttribute("href"),
+      a.hasAttribute("download"),
+    ]);
     expect(links).toEqual([
       ["PDF", files.chapter.pdf, true],
       ["EPUB", files.chapter.epub, true],
@@ -643,7 +835,9 @@ describe("F. the ⋯ menu", () => {
       ["EPUB", files.book.epub, true],
       ["ODT (Word, LibreOffice)", files.book.odt, true],
     ]);
-    expect(Array.from(d.querySelectorAll("button.tb-btn")).map((b) => b.textContent)).toEqual(["Markdown"]);
+    expect(Array.from(d.querySelectorAll("button.tb-btn")).map((b) => b.textContent)).toEqual([
+      "Markdown",
+    ]);
   });
 
   it("Print prints; What links here scrolls to the backlinks, and is disabled with none", () => {
@@ -673,7 +867,11 @@ describe("F. the ⋯ menu", () => {
     const create = w.document.createElement.bind(w.document);
     (w.document as unknown as { createElement: unknown }).createElement = (t: string) => {
       const n = create(t);
-      if (t === "a") n.addEventListener("click", (e: Event) => ((saved = (n as HTMLAnchorElement).download), e.preventDefault()));
+      if (t === "a")
+        n.addEventListener(
+          "click",
+          (e: Event) => ((saved = (n as HTMLAnchorElement).download), e.preventDefault()),
+        );
       return n;
     };
     $<HTMLButtonElement>(w, "[data-tb-download]").click();
@@ -688,27 +886,71 @@ const CHAPTER_URL = "https://book.example.org/chapters/chapter-03";
 const CITE: CiteData = {
   version: 1,
   chapter: {
-    id: CHAPTER_URL, type: "chapter", title: "Introduction", URL: CHAPTER_URL,
-    author: [{ family: "Sommer", given: "Brandon" }], publisher: "Confused for Now",
-    issued: { "date-parts": [[2026, 10, 8]] }, language: "en", "container-title": "Ontology",
-    keyword: "realism, ontology", license: "https://creativecommons.org/licenses/by-sa/4.0/",
+    id: CHAPTER_URL,
+    type: "chapter",
+    title: "Introduction",
+    URL: CHAPTER_URL,
+    author: [{ family: "Sommer", given: "Brandon" }],
+    publisher: "Confused for Now",
+    issued: { "date-parts": [[2026, 10, 8]] },
+    language: "en",
+    "container-title": "Ontology",
+    keyword: "realism, ontology",
+    license: "https://creativecommons.org/licenses/by-sa/4.0/",
   },
   book: {
-    id: "https://book.example.org/", type: "book", title: "Ontology", URL: "https://book.example.org/",
-    author: [{ family: "Sommer", given: "Brandon" }], publisher: "Confused for Now", issued: { "date-parts": [[2026, 10, 8]] },
+    id: "https://book.example.org/",
+    type: "book",
+    title: "Ontology",
+    URL: "https://book.example.org/",
+    author: [{ family: "Sommer", given: "Brandon" }],
+    publisher: "Confused for Now",
+    issued: { "date-parts": [[2026, 10, 8]] },
   },
   styles: {
     chapter: {
-      apa: [R("Sommer, B. (2026). Introduction. In "), R("Ontology", true), R(`. Confused for Now. ${CHAPTER_URL}`)],
-      chicago: [R("Sommer, Brandon. 2026. “Introduction.” In "), R("Ontology", true), R(`. Confused for Now. ${CHAPTER_URL}.`)],
-      mla: [R("Sommer, Brandon. “Introduction.” "), R("Ontology", true), R(`, Confused for Now, 2026, ${CHAPTER_URL}.`)],
-      harvard: [R("Sommer, B. (2026) ‘Introduction’, "), R("Ontology", true), R(`. Available at: ${CHAPTER_URL} (Accessed: {accessed}).`)],
+      apa: [
+        R("Sommer, B. (2026). Introduction. In "),
+        R("Ontology", true),
+        R(`. Confused for Now. ${CHAPTER_URL}`),
+      ],
+      chicago: [
+        R("Sommer, Brandon. 2026. “Introduction.” In "),
+        R("Ontology", true),
+        R(`. Confused for Now. ${CHAPTER_URL}.`),
+      ],
+      mla: [
+        R("Sommer, Brandon. “Introduction.” "),
+        R("Ontology", true),
+        R(`, Confused for Now, 2026, ${CHAPTER_URL}.`),
+      ],
+      harvard: [
+        R("Sommer, B. (2026) ‘Introduction’, "),
+        R("Ontology", true),
+        R(`. Available at: ${CHAPTER_URL} (Accessed: {accessed}).`),
+      ],
     },
     book: {
-      apa: [R("Sommer, B. (2026). "), R("Ontology", true), R(". Confused for Now. https://book.example.org/")],
-      chicago: [R("Sommer, Brandon. 2026. "), R("Ontology", true), R(". Confused for Now. https://book.example.org/.")],
-      mla: [R("Sommer, Brandon. "), R("Ontology", true), R(". Confused for Now, 2026, https://book.example.org/.")],
-      harvard: [R("Sommer, B. (2026) "), R("Ontology", true), R(". Available at: https://book.example.org/ (Accessed: {accessed}).")],
+      apa: [
+        R("Sommer, B. (2026). "),
+        R("Ontology", true),
+        R(". Confused for Now. https://book.example.org/"),
+      ],
+      chicago: [
+        R("Sommer, Brandon. 2026. "),
+        R("Ontology", true),
+        R(". Confused for Now. https://book.example.org/."),
+      ],
+      mla: [
+        R("Sommer, Brandon. "),
+        R("Ontology", true),
+        R(". Confused for Now, 2026, https://book.example.org/."),
+      ],
+      harvard: [
+        R("Sommer, B. (2026) "),
+        R("Ontology", true),
+        R(". Available at: https://book.example.org/ (Accessed: {accessed})."),
+      ],
     },
   },
 };
@@ -720,10 +962,16 @@ describe("Cite's files and scopes (the builder's data)", () => {
     expect(p.item.URL).toBe(`${CHAPTER_URL}#p4`);
     expect(p.item.note).toBe("para. 4");
     expect(p.item.accessed).toEqual({ "date-parts": [[2026, 10, 9]] });
-    expect(plain(p.styles.harvard)).toBe(`Sommer, B. (2026) ‘Introduction’, Ontology. Available at: ${CHAPTER_URL}#p4 (para. 4) (Accessed: 9 October 2026).`);
-    expect(plain(scoped(CITE, "book", day).styles.apa)).toBe("Sommer, B. (2026). Ontology. Confused for Now. https://book.example.org/");
+    expect(plain(p.styles.harvard)).toBe(
+      `Sommer, B. (2026) ‘Introduction’, Ontology. Available at: ${CHAPTER_URL}#p4 (para. 4) (Accessed: 9 October 2026).`,
+    );
+    expect(plain(scoped(CITE, "book", day).styles.apa)).toBe(
+      "Sommer, B. (2026). Ontology. Confused for Now. https://book.example.org/",
+    );
     // No chapter (the front page): every scope is the book.
-    expect(scoped({ ...CITE, chapter: null }, "paragraph", day, 4).item.URL).toBe("https://book.example.org/");
+    expect(scoped({ ...CITE, chapter: null }, "paragraph", day, 4).item.URL).toBe(
+      "https://book.example.org/",
+    );
   });
   it("BibTeX: an incollection Zotero imports as a book section; values escaped, the url verbatim", () => {
     const item = { ...scoped(CITE, "paragraph", day, 4).item, title: "Costs & 50% of {it}_" };
@@ -746,7 +994,14 @@ describe("Cite's files and scopes (the builder's data)", () => {
       ].join("\n"),
     );
     expect(bibtex(CITE.book)).toMatch(/^@book\{sommer2026ontology,\n/);
-    expect(citeKey({ ...CITE.book, author: [{ literal: "UNESCO" }], issued: undefined, title: "Ä über" })).toBe("unescouber");
+    expect(
+      citeKey({
+        ...CITE.book,
+        author: [{ literal: "UNESCO" }],
+        issued: undefined,
+        title: "Ä über",
+      }),
+    ).toBe("unescouber");
   });
   it("RIS: CHAP with the book as T2, one AU and KW each, CRLF, ER last", () => {
     const text = ris(scoped(CITE, "chapter", day).item);
@@ -769,13 +1024,28 @@ describe("Cite's files and scopes (the builder's data)", () => {
     expect(ris(CITE.book)).toMatch(/^TY {2}- BOOK\r\n/);
   });
   it("an edited volume: editors in BibTeX and RIS; APA/Chicago access dates in US form", () => {
-    const edited = { ...CITE, chapter: null, book: { ...CITE.book, author: undefined, editor: [{ family: "Carberry", given: "Josiah" }] },
-      styles: { book: { ...CITE.styles.book, apa: [R("Carberry, J. (Ed.). (2026). Retrieved {accessed-us}, from https://book.example.org/")] } } };
+    const edited = {
+      ...CITE,
+      chapter: null,
+      book: { ...CITE.book, author: undefined, editor: [{ family: "Carberry", given: "Josiah" }] },
+      styles: {
+        book: {
+          ...CITE.styles.book,
+          apa: [
+            R(
+              "Carberry, J. (Ed.). (2026). Retrieved {accessed-us}, from https://book.example.org/",
+            ),
+          ],
+        },
+      },
+    };
     const s = scoped(edited, "book", day);
     expect(bibtex(s.item)).toMatch(/\n {2}editor = \{Carberry, Josiah\},\n/);
     expect(bibtex(s.item)).not.toMatch(/author =/);
     expect(ris(s.item)).toMatch(/\r\nED {2}- Carberry, Josiah\r\n/);
-    expect(plain(s.styles.apa)).toBe("Carberry, J. (Ed.). (2026). Retrieved October 9, 2026, from https://book.example.org/");
+    expect(plain(s.styles.apa)).toBe(
+      "Carberry, J. (Ed.). (2026). Retrieved October 9, 2026, from https://book.example.org/",
+    );
     expect(citeKey(s.item)).toBe("carberry2026ontology");
     // The attribution's names come from the same item, not the registry's authors.
     expect(creditNames(s.item)).toBe("Josiah Carberry (ed.)");
@@ -791,7 +1061,12 @@ describe("credit (batch 2a)", () => {
   it("the explainer links How credit works where the book has a contributors page", () => {
     const html = renderToString(
       EditOnGitHub(BOOK)({
-        fileData: { relativePath: "chapters/chapter-03.md", filePath: "book/chapters/chapter-03.md", slug: "chapters/chapter-03", frontmatter: {} },
+        fileData: {
+          relativePath: "chapters/chapter-03.md",
+          filePath: "book/chapters/chapter-03.md",
+          slug: "chapters/chapter-03",
+          frontmatter: {},
+        },
         cfg: { pageTitle: "Ontology" },
         allFiles: [{ slug: "community/contributors" }],
       } as unknown as QuartzComponentProps) as never,
@@ -799,7 +1074,9 @@ describe("credit (batch 2a)", () => {
     expect(html).toContain('data-credits="../community/contributors"');
     const w = page(html);
     $<HTMLButtonElement>(w, "[data-tb-contribute]").click();
-    const link = Array.from($(w, "dialog.tb-dialog").querySelectorAll("a")).find((a) => a.textContent === "How credit works")!;
+    const link = Array.from($(w, "dialog.tb-dialog").querySelectorAll("a")).find(
+      (a) => a.textContent === "How credit works",
+    )!;
     expect(link.getAttribute("href")).toBe("../community/contributors#how-credit-works");
     expect(render()).not.toContain("data-credits");
   });
@@ -829,7 +1106,9 @@ describe("Cite's formats", () => {
     expect(splitAuthors("A B, C D & E F and G H")).toEqual(["A B", "C D", "E F", "G H"]);
     expect(apaName("Mary Ann Smith")).toBe("Smith, M. A.");
     expect(apaName("UNESCO")).toBe("UNESCO");
-    expect(plain(apa({ ...base, authors: "Ann Lee, Bo Wu, Cy Ng" }))).toMatch(/^Lee, A\., Wu, B\., & Ng, C\. \(n\.d\.\)/);
+    expect(plain(apa({ ...base, authors: "Ann Lee, Bo Wu, Cy Ng" }))).toMatch(
+      /^Lee, A\., Wu, B\., & Ng, C\. \(n\.d\.\)/,
+    );
   });
   it("drops a missing field cleanly", () => {
     expect(plain(apa({ ...base, authors: "" }))).toBe(

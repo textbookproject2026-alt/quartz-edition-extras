@@ -214,6 +214,17 @@ describe("Hypothes.is loads on page load at every width", () => {
     expect(typeof w.tbLoadHypothesis).toBe("function");
   });
 
+  it("loads no client on an old version of the page (?version=<id>): its comments are on today's text", () => {
+    const w = new Window({
+      url: "https://book.example.org/x?version=2026-04-12",
+      settings: { disableJavaScriptFileLoading: true, disableIframePageLoading: true },
+    }) as unknown as Win;
+    wins.push(w);
+    w.document.write("<html><head></head><body></body></html>");
+    w.eval(loader(headOf()));
+    expect(w.document.querySelectorAll("script[data-edition-hypothesis]")).toHaveLength(0);
+  });
+
   it("reports the open sidebar's width as --tb-hypothesis-width (B)", () => {
     const w = new Window({ url: "https://book.example.org/x" }) as unknown as Win;
     wins.push(w);

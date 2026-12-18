@@ -1,0 +1,132 @@
+{
+  "version": 2,
+  "declined": [
+    {
+      "kind": "note",
+      "number": 81,
+      "url": "https://github.com/o/b/issues/81",
+      "date": "2026-10-12",
+      "proposed": "2026-10-11",
+      "summary": "Needs a source",
+      "who": {
+        "name": "Reader R"
+      },
+      "files": [
+        "chapters/one.md"
+      ],
+      "reason": "We cite it in chapter 2.",
+      "decliner": "Alec Gordon",
+      "comments": [
+        {
+          "id": 1,
+          "member": "m-1",
+          "name": "Mo",
+          "date": "2026-10-13",
+          "text": "Agreed."
+        }
+      ]
+    }
+  ],
+  "releases": [
+    {
+      "tag": "v2026",
+      "date": "2026-09-01"
+    }
+  ],
+  "pages": [
+    {
+      "path": "/chapters/one",
+      "source": "chapters/one.md",
+      "title": "Chapter 1",
+      "versions": [
+        {
+          "id": "2026-10-14-2",
+          "sha": "cccccccccccccccccccccccccccccccccccccccc",
+          "base": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "date": "2026-10-14",
+          "added": 0,
+          "removed": 0,
+          "minor": true,
+          "changes": [
+            {
+              "date": "2026-10-14",
+              "who": "Ann Author",
+              "role": "author",
+              "summary": "Bold a term"
+            }
+          ]
+        },
+        {
+          "id": "2026-10-14",
+          "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "date": "2026-10-14",
+          "added": 3,
+          "removed": 1,
+          "changes": [
+            {
+              "date": "2026-10-13",
+              "who": "Dee",
+              "role": "contributor",
+              "summary": "missing word",
+              "pr": 75
+            },
+            {
+              "date": "2026-10-13",
+              "who": "Ann Author",
+              "role": "author",
+              "summary": "Tidy"
+            }
+          ]
+        },
+        {
+          "id": "2026-08-01",
+          "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "date": "2026-08-01",
+          "added": 120,
+          "removed": 0,
+          "changes": [
+            {
+              "date": "2026-08-01",
+              "who": "Ann Author",
+              "role": "author",
+              "summary": "First draft"
+            }
+          ]
+        }
+      ],
+      "waiting": [
+        {
+          "date": "2026-10-15",
+          "who": "Bo",
+          "role": "contributor",
+          "summary": "A reader's suggestion, accepted",
+          "issue": 77
+        }
+      ]
+    },
+    {
+      "path": "/chapters/two",
+      "source": "chapters/two.md",
+      "title": "Chapter 2",
+      "versions": [
+        {
+          "id": "2026-09-20",
+          "sha": "dddddddddddddddddddddddddddddddddddddddd",
+          "date": "2026-09-20",
+          "added": 40,
+          "removed": 2,
+          "changes": [
+            {
+              "date": "2026-09-19",
+              "who": "Cy",
+              "role": "editor",
+              "summary": "New section"
+            }
+          ]
+        }
+      ],
+      "waiting": []
+    }
+  ]
+}

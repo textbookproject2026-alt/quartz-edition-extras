@@ -1,6 +1,12 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { body, inline, parseLine, renderRichDiff } from "../src/components/scripts/rich-diff";
+import {
+  body,
+  inline,
+  paraNumbers,
+  parseLine,
+  renderRichDiff,
+} from "../src/components/scripts/rich-diff";
 
 const FM = '---\ntitle: "Introduction"\ntopic: "methods"\n---\n';
 
@@ -42,18 +48,45 @@ describe("the History panel's What changed, as the page shows it", () => {
     expect([...box.querySelectorAll("ins")].map((d) => d.textContent)).toContain("new");
   });
 
-  it("collapses each run of unchanged paragraphs into one line", () => {
-    const box = renderRichDiff("One.\n\nTwo.\n\nOld end.\n", "One.\n\nTwo.\n\nNew end.\n");
-    expect([...box.querySelectorAll("details > summary")].map((s) => s.textContent)).toEqual([
-      "Show 2 unchanged paragraphs",
-    ]);
-    // The changed paragraph is one paragraph of track changes, not a removed line and an added one.
+  it("shows only the changed paragraphs, each with its ¶, a greyed one either side, until Show whole page", () => {
+    const before = "One.\n\nTwo.\n\nThree.\n\nFour.\n\nOld five.\n";
+    const box = renderRichDiff(before, before.replace("Old five", "New five"));
+    const lines = () => [...box.querySelectorAll(".tb-rd-lines > .tb-rd-line")];
+    // The change and the paragraph before it (greyed); the rest folded.
+    expect(lines().map((r) => r.textContent)).toEqual(["¶4Four.", "¶5OldNew five."]);
+    expect(lines()[0]!.classList.contains("tb-rd-ctx")).toBe(true);
+    expect(lines()[1]!.classList.contains("tb-rd-ctx")).toBe(false);
+    expect(box.querySelector(".tb-rd-lines > .tb-rd-gap")).not.toBeNull();
+    // One paragraph of track changes, not a removed line and an added one.
+    expect(box.querySelector(".tb-ed-mod del")?.textContent).toBe("Old");
+    expect(box.querySelector(".tb-ed-mod ins")?.textContent).toBe("New");
+    const whole = box.querySelector<HTMLButtonElement>(".tb-rd-whole")!;
+    expect(whole.textContent).toBe("Show whole page");
+    whole.click();
+    expect(whole.getAttribute("aria-pressed")).toBe("true");
+    expect(lines()).toHaveLength(5);
+    expect(box.querySelector(".tb-rd-ctx")).toBeNull();
     expect(
-      [...box.querySelectorAll(".tb-rd-line")].filter((r) => !r.closest("details")),
-    ).toHaveLength(1);
-    expect(box.querySelector(".tb-ed-mod")?.textContent).toBe("OldNew end.");
-    expect(box.querySelector("del")?.textContent).toBe("Old");
-    expect(box.querySelector("ins")?.textContent).toBe("New");
+      renderRichDiff(before, before.replace("Old five", "New five"), {
+        whole: true,
+      }).querySelectorAll(".tb-rd-line"),
+    ).toHaveLength(5);
+  });
+
+  it("numbers paragraphs as the page does: not headings, lists or a reference list", () => {
+    expect([
+      ...paraNumbers(
+        "# T\n\nOne\nstill one.\n\n- a list\n\nTwo.\n\n## References\n\nA ref.\n\n## After\n\nThree.\n",
+      ),
+    ]).toEqual([
+      [2, 1],
+      [3, 1],
+      [7, 2],
+      [15, 3],
+    ]);
+    // A removed paragraph keeps the number it had.
+    const box = renderRichDiff("One.\n\nGone now entirely.\n\nThree.\n", "One.\n\nThree.\n");
+    expect(box.querySelector(".tb-ed-del .tb-rd-pnum")?.textContent).toBe("was ¶2");
   });
 
   it("pairs an edited paragraph with what it became even when a new one comes before it", () => {
@@ -69,12 +102,29 @@ describe("the History panel's What changed, as the page shows it", () => {
     ]);
     expect([...rows[1]!.querySelectorAll("ins")].map((i) => i.textContent)).toEqual(["very "]);
     expect(rows[1]!.querySelector("del")).toBeNull();
-    expect(rows[1]!.textContent).toBe(was.replace("slowly", "very slowly"));
+    expect(rows[1]!.querySelector(".tb-rd-text")!.textContent).toBe(
+      was.replace("slowly", "very slowly"),
+    );
   });
 
   it("says when only the front matter changed", () => {
     expect(renderRichDiff(`${FM}Text\n`, `---\ntitle: "X"\n---\nText\n`).textContent).toBe(
       "Only the page’s details (such as its title or topic) changed; the text is the same.",
     );
+  });
+});
+
+describe("context in the diff", () => {
+  it("is the whole paragraph either side, however many source lines it has, numbered once", () => {
+    const before = "First para\nwraps here.\n\nOld word here.\n\nLast para\nwraps too.\n";
+    const box = renderRichDiff(before, before.replace("Old", "New"));
+    const lines = [...box.querySelectorAll(".tb-rd-lines > .tb-rd-line")].map((l) => l.textContent);
+    expect(lines).toEqual([
+      "¶1First para",
+      "wraps here.",
+      "¶2OldNew word here.",
+      "¶3Last para",
+      "wraps too.",
+    ]);
   });
 });

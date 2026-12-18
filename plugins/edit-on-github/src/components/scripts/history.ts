@@ -1,58 +1,63 @@
 /**
- * The History panel: a page's version history, for readers, in three plain
- * states (batch 2a): Being edited (what is proposed, then what is accepted on
- * drafts) above Published (newest first, the book's releases as milestones). It
- * borrows the editor's overlay (editor.ts) but dresses as the reader's header:
- * the --tb-* tokens, the UI font for controls and the text font for what changed.
- * No repo, file path or branch: readers see the page's title, dates, names, roles
- * and what changed in plain words.
+ * Page history (⋯ → Page history), as Wikipedia's revision history: one row per
+ * published version, newest first, each with its date, the people behind it, what
+ * they said they changed and its size in words, and Read / Changes. Two radio columns
+ * pick any two versions for Compare. A one-line notice above says what is accepted
+ * and waiting for the next publish, and what readers have suggested; the Suggestions
+ * filter lists open and declined ones. Changes and Compare open the diff view, with
+ * ← Older change / Newer change → stepping through the versions.
  *
- *   header      Page history › <page title>                              × Close
- *   timeline    Being edited · Published, each version with Show changes, Read this version, Compare
- *   view        ← Page history · a banner · the version as it was, or two versions compared
+ *   header   Page history › <page title>                                  × Close
+ *   list     notice · [Versions | Suggestions] · Compare · rows · Compare
+ *   diff     ← Page history · Changes between … · ← Older · Newer → · the diff
  *
- * The versions come from quartz-book's /.well-known/history.json (built with the
- * site; a site built before it has /.well-known/history/<slug>.json, published
- * versions only). What is proposed, each diff and each version as it was come
- * from the platform function (/api/history, /api/page-revision), which reads
- * GitHub as the App, so no reader's browser calls GitHub.
+ * The versions come from quartz-book's /.well-known/history.json; the texts and
+ * what is proposed from the platform function (/api/page-revision, /api/history),
+ * which reads GitHub as the App, so no reader's browser calls GitHub. Old versions
+ * are read in the page's own layout (version.ts, ?version=<id>).
  *
  * Body-mounted, like the editor: the page itself, its paragraph numbers and its
- * Hypothes.is anchors are never touched. All server text goes in with
- * textContent, except the rendering, which goes through sanitise().
+ * Hypothes.is anchors are never touched. All server text goes in with textContent,
+ * except the diff, which is built from text nodes.
  */
-import { OVERLAY_ID, el, injectStyle, safeUserMessage, sanitise } from "./editor";
-import { body, renderRichDiff } from "./rich-diff";
-import { declinedCss, declinedDetails, declinedKind } from "./declined";
+import { OVERLAY_ID, el, injectStyle, safeUserMessage } from "./editor";
+import { renderRichDiff } from "./rich-diff";
+import { declinedCss, declinedDetails } from "./declined";
 import { roleBadge } from "./roles";
 import {
+  changeAnchor,
+  discussionUrl,
   historyApi,
   openKind,
   openRole,
+  pathOf,
+  peopleOf,
   readBookHistory,
   readDeclined,
   releaseLabel,
-  withReleases,
+  revisionUrl,
+  summaryOf,
+  versionHref,
 } from "./timeline";
-import type { DeclinedItem, Entry, OpenItem, PageHistory } from "./timeline";
+import type { Change, DeclinedItem, OpenItem, PageHistory, Release, Version } from "./timeline";
 
 type Tracker = (name: string, props?: Record<string, string>) => void;
 
 export interface HistoryOptions {
   /** .../api/page-revision?book=<slug> */
   endpoint: string;
-  /** /.well-known/history/<slug>.json: the page's published versions alone (a build before history.json). */
-  listUrl: string;
-  /** /.well-known/history.json: the book's version history (quartz-book, batch 2a). */
+  /** /.well-known/history.json: the book's version history (quartz-book). */
   bookHistoryUrl?: string;
   /** The page's repo path now: sent to the endpoint, never shown. */
   path: string;
-  /** The page's title, for the header and the list's first line. */
+  /** The page's title, for the header. */
   title: string;
   /** GitHub's history for the page: where the panel sends a reader when it can't load. */
   githubHref: string;
   trigger: HTMLElement;
   track: Tracker;
+  /** Open on a diff at once: a version's Changes (?changes=<id>) or two compared (?compare=<a>..<b>). */
+  start?: { changes?: string; compare?: [string, string] };
 }
 
 const STYLE_ID = "tb-history-style";
@@ -61,149 +66,19 @@ const MAX_NAMES = 30;
 const FETCH_TIMEOUT = 20000;
 const A_READER = "a reader";
 
-/**
- * What changed (rich-diff.ts), and the timeline's action buttons and diff box,
- * scoped by `S`: the panel's overlay, or the book's /history page (batch 2c, a
- * declined proposal's Show changes there).
- */
-export const diffCss = (S: string) => `
-/* What changed (rich-diff.ts): the text as the page shows it, removed and added
-   lines and words marked. The colours mix into the page's own background, so
-   they hold in dark mode. */
-${S} .tb-rd { padding: 0.5rem 0; font-family: var(--tb-font-text, serif); font-size: 1rem; line-height: 1.6;
-  color: var(--tb-ink, #2B2B2B); }
-/* Old and new as track changes, as the authors' review shows them: one paragraph, removed words struck in red, added in green. */
-${S} .tb-rd-line { padding: 0.1rem 1rem; }
-${S} .tb-rd-text { min-width: 0; overflow-wrap: anywhere; }
-${S} .tb-rd-blank { min-height: 0.6rem; padding: 0; }
-${S} .tb-rd-h1 .tb-rd-text { font-size: 1.5rem; font-weight: 700; line-height: 1.3; }
-${S} .tb-rd-h2 .tb-rd-text { font-size: 1.3rem; font-weight: 700; line-height: 1.3; }
-${S} .tb-rd-h3 .tb-rd-text { font-size: 1.15rem; font-weight: 700; }
-${S} :is(.tb-rd-h4, .tb-rd-h5, .tb-rd-h6) .tb-rd-text { font-weight: 700; }
-${S} :is(.tb-rd-li, .tb-rd-note) .tb-rd-text { padding-left: 1.4rem; text-indent: -1.4rem; }
-${S} .tb-rd-marker { display: inline-block; min-width: 1.4rem; text-indent: 0; color: var(--tb-muted, #6E6E73); }
-${S} .tb-rd-note { font-size: 0.9rem; }
-${S} .tb-rd-quote .tb-rd-text { padding-left: 0.8rem; border-left: 3px solid var(--tb-border, #E6E6E6); font-style: italic; }
-${S} .tb-rd-rule .tb-rd-text { align-self: center; border-top: 1px solid var(--tb-border, #E6E6E6); }
-${S} .tb-rd-link { color: var(--tb-accent, #7C6CF0); }
-${S} .tb-rd code { font-family: var(--tb-font-mono, monospace); font-size: 0.88em; }
-/* Not colour alone: removed words struck, added words underlined, and named for screen readers. */
-${S} :is(del, ins)::before, ${S} :is(del, ins)::after { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-${S} del::before { content: " [removed: "; }
-${S} ins::before { content: " [added: "; }
-${S} :is(del, ins)::after { content: "] "; }
-${S} .tb-rd-same > summary { padding: 0.3rem 1rem; color: var(--tb-muted, #6E6E73); font-family: var(--tb-font-ui, sans-serif); font-size: 0.85rem; cursor: pointer; }
-${S} .tb-ed-del { background: color-mix(in srgb, #D1242F 12%, var(--tb-bg, #FFFFFF)); }
-${S} .tb-ed-add { background: color-mix(in srgb, #1A7F37 12%, var(--tb-bg, #FFFFFF)); }
-${S} .tb-rd del, ${S} .tb-ed-del del { background: color-mix(in srgb, #D1242F 32%, var(--tb-bg, #FFFFFF)); color: inherit; text-decoration: line-through; border-radius: 2px; }
-${S} .tb-rd ins, ${S} .tb-ed-add ins { background: color-mix(in srgb, #1A7F37 32%, var(--tb-bg, #FFFFFF)); color: inherit; text-decoration: underline; text-underline-offset: 0.15em; border-radius: 2px; }
-${S} .tb-hi-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.45rem; }
-${S} .tb-hi-actions button, ${S} .tb-hi-actions a { min-height: 2rem; padding: 0.2rem 0.6rem; border: 1px solid var(--tb-border, #E6E6E6);
-  border-radius: 6px; background: var(--tb-bg, #FFFFFF); color: var(--tb-ink, #2B2B2B); font: inherit; font-size: 0.85rem; font-weight: 600;
-  text-decoration: none; cursor: pointer; }
-${S} .tb-hi-actions button[aria-pressed="true"] { border-color: var(--tb-accent, #7C6CF0); color: var(--tb-accent, #7C6CF0); }
-${S} .tb-hi-diff { margin-top: 0.6rem; border: 1px solid var(--tb-border, #E6E6E6); border-radius: 8px; overflow: hidden; }
-`;
-
-const historyStyle = () => {
-  if (document.getElementById(STYLE_ID)) return;
-  // .tb-hi on the overlay outranks the editor's #tb-editor rules; the editor
-  // itself (no .tb-hi) is untouched.
-  const H = `#${OVERLAY_ID}.tb-hi`;
-  const style = el("style", { id: STYLE_ID });
-  style.textContent = `
-${H} .tb-hi-top { display: flex; align-items: center; gap: 0.75rem; min-height: var(--tb-header-h, 3.25rem);
-  padding: 0.4rem 1.25rem; box-sizing: border-box; border-bottom: 1px solid var(--tb-border, #E6E6E6);
-  background: var(--tb-bg, #FFFFFF); font-size: var(--tb-size-controls, 0.85rem); line-height: 1.3; }
-${H} .tb-hi-where { display: flex; align-items: baseline; gap: 0.6rem; flex: 1 1 auto; min-width: 0; overflow: hidden; }
-${H} .tb-hi-name { flex: none; font-weight: 700; font-size: 1rem; color: var(--tb-ink, #2B2B2B); white-space: nowrap; }
-${H} .tb-hi-page { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--tb-muted, #6E6E73); }
-${H} .tb-hi-page::before { content: "›"; margin-right: 0.4rem; color: var(--tb-faint, #9B9BA1); }
-${H} .tb-hi-btn { display: inline-flex; align-items: center; gap: 0.35rem; flex: none; min-height: 2.25rem; padding: 0.3rem 0.6rem;
-  border: 1px solid transparent; border-radius: 6px; background: none; color: var(--tb-muted, #6E6E73); font-weight: 600; }
-${H} .tb-hi-btn:hover { border-color: var(--tb-border, #E6E6E6); background: var(--tb-bg-soft, #F7F7F5); color: var(--tb-ink, #2B2B2B); }
-${H} .tb-hi-x { font-size: 1.25rem; line-height: 1; }
-${H} .tb-ed-main { padding: 1.5rem 1.25rem 3rem; }
-${H} .tb-ed-inner { max-width: 44rem; }
-${H} .tb-hi-intro { margin: 0 0 1rem; color: var(--tb-muted, #6E6E73); }
-${H} .tb-hi-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--tb-border, #E6E6E6); }
-${H} .tb-hi-list li { border-bottom: 1px solid var(--tb-border, #E6E6E6); }
-${H} .tb-hi-rev { display: block; width: 100%; margin: 0; padding: 0.85rem 0.5rem; border: 0; border-radius: 6px;
-  background: none; color: inherit; text-align: left; }
-${H} .tb-hi-rev:hover { background: var(--tb-accent-wash, #EEEBFD); }
-${H} .tb-hi-rev:hover .tb-hi-msg { color: var(--tb-accent, #7C6CF0); }
-${H} .tb-hi-msg { display: block; font-family: var(--tb-font-text, serif); font-size: 1.05rem; font-weight: 600;
-  color: var(--tb-ink, #2B2B2B); overflow-wrap: anywhere; }
-${H} .tb-hi-meta { display: block; margin-top: 0.2rem; color: var(--tb-muted, #6E6E73); font-size: 0.85rem; }
-${H} .tb-hi-back { margin: 0 0 1rem -0.6rem; }
-${H} .tb-hi-head { margin: 0 0 1.25rem; }
-${H} .tb-hi-head h2 { margin: 0 0 0.2rem; font-family: var(--tb-font-text, serif); font-size: 1.35rem; font-weight: 600;
-  color: var(--tb-ink, #2B2B2B); overflow-wrap: anywhere; }
-${H} .tb-hi-head p { margin: 0; }
-${H} .tb-ed-box { border-color: var(--tb-border, #E6E6E6); background: var(--tb-bg, #FFFFFF); }
-${H} .tb-ed-bar { background: var(--tb-bg, #FFFFFF); padding: 0 0.5rem; }
-${H} [role="tab"] { border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px; padding: 0.6rem 0.75rem;
-  color: var(--tb-muted, #6E6E73); font-weight: 600; }
-${H} [role="tab"][aria-selected="true"] { border-bottom-color: var(--tb-accent, #7C6CF0); background: none; color: var(--tb-ink, #2B2B2B); }
-${diffCss(H)}
-${declinedCss(H)}
-${H} .tb-ed-preview { font-family: var(--tb-font-text, serif); }
-${H} .tb-hi-gh { color: var(--tb-accent, #7C6CF0); font-weight: 600; }
-/* The timeline (batch 2a): bands for what is being edited and what is published,
-   releases as milestones, each version with its actions. One column at any width;
-   diffs wrap. */
-${H} .tb-hi-band { margin: 0 0 1.75rem; }
-${H} .tb-hi-band h2 { margin: 0 0 0.25rem; font-family: var(--tb-font-ui, sans-serif); font-size: 1.05rem; font-weight: 700; color: var(--tb-ink, #2B2B2B); }
-${H} .tb-hi-band > p { margin: 0 0 0.6rem; color: var(--tb-muted, #6E6E73); font-size: 0.9rem; }
-${H} .tb-hi-band.tb-hi-editing { padding: 0.75rem 0.9rem; border: 1px solid var(--tb-border, #E6E6E6); border-radius: 10px;
-  background: var(--tb-bg-soft, #F7F7F5); }
-${H} .tb-hi-entry { padding: 0.75rem 0.25rem; border-bottom: 1px solid var(--tb-border, #E6E6E6); }
-${H} .tb-hi-entry:last-child { border-bottom: 0; }
-${H} .tb-hi-state { display: inline-block; margin-right: 0.4rem; padding: 0 0.4rem; border-radius: 4px; font-size: 0.75rem; font-weight: 700;
-  letter-spacing: 0.02em; text-transform: uppercase; color: var(--tb-muted, #6E6E73); border: 1px solid var(--tb-border, #E6E6E6); }
-${H} .tb-hi-release { display: flex; align-items: center; gap: 0.6rem; margin: 0.9rem 0; color: var(--tb-accent, #7C6CF0);
-  font-family: var(--tb-font-ui, sans-serif); font-size: 0.85rem; font-weight: 700; list-style: none; }
-${H} .tb-hi-release::before, ${H} .tb-hi-release::after { content: ""; flex: 1 1 auto; border-top: 2px solid currentColor; opacity: 0.35; }
-${H} .tb-hi-banner { margin: 0 0 1rem; padding: 0.6rem 0.8rem; border-left: 4px solid var(--tb-accent, #7C6CF0); border-radius: 4px;
-  background: var(--tb-accent-wash, #EEEBFD); color: var(--tb-ink, #2B2B2B); font-weight: 600; }
-${H} .tb-hi-picking { margin: 0 0 1rem; padding: 0.6rem 0.8rem; border: 1px dashed var(--tb-accent, #7C6CF0); border-radius: 8px; }
-${H} ol.tb-hi-list { list-style: none; margin: 0; padding: 0; border-top: 0; }
-@media (max-width: 768px) {
-  ${H} .tb-hi-top { padding-left: 0.75rem; padding-right: 0.75rem; }
-  ${H} .tb-ed-main { padding: 1rem 0.75rem 2rem; }
-  ${H} .tb-hi-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-}
-`;
-  document.head.append(style);
-};
-
-/**
- * What changed, in plain words. Commit messages written by people stay as they
- * are; the platform's own stock messages ("Update introduction.md", "Edit ¶12 of
- * introduction.md", a new book's first commit) are said as a reader would.
- */
-export const summary = (message: string, first: boolean): string => {
-  const m = message.replace(/\s*\(#\d+\)\s*$/, "").trim();
-  const para = /^Edit ¶(\d+) of \S+$/.exec(m);
-  if (para) return `Paragraph ${para[1]} changed`;
-  if (/^(Update|Edit) \S+\.md$/i.test(m)) return "Text changed";
-  if (/^(Create|Add) \S+\.md$/i.test(m) || (first && /a new book from request/i.test(m)))
-    return "First published";
-  return m || (first ? "First published" : "Changed (no description given)");
-};
-
-/** "3 September 2026": the reader's own locale, the author's date. */
-export const when = (iso: string): string => {
-  const d = new Date(iso);
+/** "12 Apr 2026": the day a version was published (history.json's dates are days). */
+export const day = (iso: string): string => {
+  const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T12:00:00Z` : iso);
   return Number.isNaN(d.getTime())
     ? iso
-    : d.toLocaleDateString(undefined, {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-        // history.json's dates are days: as UTC midnight, they'd show the day before west of UTC.
-        ...(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? { timeZone: "UTC" } : {}),
-      });
+    : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+};
+/** "3 September 2026" (kept for the other panels' longer dates). */
+export const when = (iso: string): string => {
+  const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T12:00:00Z` : iso);
+  return Number.isNaN(d.getTime())
+    ? iso
+    : d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 };
 
 export const getJson = async (url: string, signal: AbortSignal): Promise<unknown> => {
@@ -222,6 +97,183 @@ export const getJson = async (url: string, signal: AbortSignal): Promise<unknown
   return data;
 };
 
+/**
+ * What changed (rich-diff.ts) and the history rows, scoped by `S`: the panel's
+ * overlay, or the book's /history page. The colours mix into the page's own
+ * background, so they hold in dark mode.
+ */
+export const diffCss = (S: string) => `
+${S} .tb-rd { padding: 0.25rem 0; font-family: var(--tb-font-text, serif); font-size: 1rem; line-height: 1.6; color: var(--tb-ink, #2B2B2B); }
+${S} .tb-rd-bar { display: flex; justify-content: flex-end; padding: 0 0.5rem 0.25rem; }
+${S} .tb-rd-whole { min-height: 2.75rem; padding: 0.2rem 0.7rem; border: 1px solid var(--tb-border, #E6E6E6); border-radius: 6px;
+  background: var(--tb-bg, #FFFFFF); color: var(--tb-ink, #2B2B2B); font-family: var(--tb-font-ui, sans-serif); font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+${S} .tb-rd-line { position: relative; padding: 0.15rem 0.75rem 0.15rem 3.6rem; }
+${S} .tb-rd-pnum { position: absolute; left: 0.5rem; top: 0.3rem; width: 2.9rem; overflow: hidden; color: var(--tb-muted, #6E6E73);
+  font-family: var(--tb-font-ui, sans-serif); font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
+${S} .tb-rd-ctx { opacity: 0.6; }
+${S} .tb-rd-ctx .tb-rd-text { color: var(--tb-muted, #6E6E73); }
+${S} .tb-rd-gap { padding: 0 0.75rem 0 3.6rem; color: var(--tb-faint, #9B9BA1); line-height: 1.2; }
+${S} .tb-rd-text { min-width: 0; overflow-wrap: anywhere; }
+${S} .tb-rd-h1 .tb-rd-text { font-size: 1.5rem; font-weight: 700; line-height: 1.3; }
+${S} .tb-rd-h2 .tb-rd-text { font-size: 1.3rem; font-weight: 700; line-height: 1.3; }
+${S} .tb-rd-h3 .tb-rd-text { font-size: 1.15rem; font-weight: 700; }
+${S} :is(.tb-rd-h4, .tb-rd-h5, .tb-rd-h6) .tb-rd-text { font-weight: 700; }
+${S} :is(.tb-rd-li, .tb-rd-note) .tb-rd-text { padding-left: 1.4rem; text-indent: -1.4rem; }
+${S} .tb-rd-marker { display: inline-block; min-width: 1.4rem; text-indent: 0; color: var(--tb-muted, #6E6E73); }
+${S} .tb-rd-note { font-size: 0.9rem; }
+${S} .tb-rd-quote .tb-rd-text { padding-left: 0.8rem; border-left: 3px solid var(--tb-border, #E6E6E6); font-style: italic; }
+${S} .tb-rd-rule .tb-rd-text { border-top: 1px solid var(--tb-border, #E6E6E6); }
+${S} .tb-rd-link { color: var(--tb-accent, #7C6CF0); }
+${S} .tb-rd code { font-family: var(--tb-font-mono, monospace); font-size: 0.88em; }
+/* Not colour alone: removed words struck, added words underlined, and named for screen readers. */
+${S} :is(del, ins)::before, ${S} :is(del, ins)::after { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+${S} del::before { content: " [removed: "; }
+${S} ins::before { content: " [added: "; }
+${S} :is(del, ins)::after { content: "] "; }
+${S} .tb-ed-del { background: color-mix(in srgb, #D1242F 12%, var(--tb-bg, #FFFFFF)); }
+${S} .tb-ed-add { background: color-mix(in srgb, #1A7F37 12%, var(--tb-bg, #FFFFFF)); }
+${S} .tb-rd del, ${S} .tb-ed-del del { background: color-mix(in srgb, #D1242F 32%, var(--tb-bg, #FFFFFF)); color: inherit; text-decoration: line-through; border-radius: 2px; }
+${S} .tb-rd ins, ${S} .tb-ed-add ins { background: color-mix(in srgb, #1A7F37 32%, var(--tb-bg, #FFFFFF)); color: inherit; text-decoration: underline; text-underline-offset: 0.15em; border-radius: 2px; }
+${S} .tb-hi-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.45rem; }
+${S} .tb-hi-actions button, ${S} .tb-hi-actions a { min-height: 2.75rem; padding: 0.2rem 0.7rem; border: 1px solid var(--tb-border, #E6E6E6);
+  border-radius: 6px; background: var(--tb-bg, #FFFFFF); color: var(--tb-ink, #2B2B2B); font: inherit; font-size: 0.85rem; font-weight: 600;
+  display: inline-flex; align-items: center; text-decoration: none; cursor: pointer; }
+${S} .tb-hi-actions button[aria-pressed="true"] { border-color: var(--tb-accent, #7C6CF0); color: var(--tb-accent, #7C6CF0); }
+${S} .tb-hi-diff { margin-top: 0.6rem; border: 1px solid var(--tb-border, #E6E6E6); border-radius: 8px; overflow: hidden; }
+`;
+
+const historyStyle = () => {
+  if (document.getElementById(STYLE_ID)) return;
+  // .tb-hi on the overlay outranks the editor's #tb-editor rules; the editor
+  // itself (no .tb-hi) is untouched.
+  const H = `#${OVERLAY_ID}.tb-hi`;
+  const style = el("style", { id: STYLE_ID });
+  style.textContent = `
+${H} .tb-hi-top { display: flex; align-items: center; gap: 0.75rem; min-height: var(--tb-header-h, 3.25rem);
+  padding: 0.4rem 1.25rem; box-sizing: border-box; border-bottom: 1px solid var(--tb-border, #E6E6E6);
+  background: var(--tb-bg, #FFFFFF); font-size: var(--tb-size-controls, 0.85rem); line-height: 1.3; }
+${H} .tb-hi-where { display: flex; align-items: baseline; gap: 0.6rem; flex: 1 1 auto; min-width: 0; overflow: hidden; }
+${H} .tb-hi-name { flex: none; font-weight: 700; font-size: 1rem; color: var(--tb-ink, #2B2B2B); white-space: nowrap; }
+${H} .tb-hi-page { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--tb-muted, #6E6E73); }
+${H} .tb-hi-page::before { content: "›"; margin-right: 0.4rem; color: var(--tb-faint, #9B9BA1); }
+${H} .tb-hi-btn { display: inline-flex; align-items: center; gap: 0.35rem; flex: none; min-height: 2.75rem; padding: 0.3rem 0.6rem;
+  border: 1px solid transparent; border-radius: 6px; background: none; color: var(--tb-muted, #6E6E73); font-weight: 600; }
+${H} .tb-hi-btn:hover { border-color: var(--tb-border, #E6E6E6); background: var(--tb-bg-soft, #F7F7F5); color: var(--tb-ink, #2B2B2B); }
+${H} .tb-hi-x { font-size: 1.25rem; line-height: 1; }
+${H} .tb-ed-main { padding: 1.25rem 1.25rem 3rem; }
+${H} .tb-ed-inner { max-width: 46rem; }
+${H} .tb-hi-back { margin: 0 0 0.75rem -0.6rem; }
+${H} .tb-hi-head { margin: 0 0 0.5rem; font-family: var(--tb-font-text, serif); font-size: 1.25rem; font-weight: 600;
+  color: var(--tb-ink, #2B2B2B); overflow-wrap: anywhere; }
+${H} .tb-hi-step { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; margin: 0 0 0.75rem; }
+${H} .tb-hi-step > * { min-height: 2.75rem; }
+${H} .tb-hi-readv { margin: -0.5rem 0 0.5rem -0.6rem; }
+${H} .tb-hi-gh { color: var(--tb-accent, #7C6CF0); font-weight: 600; }
+${H} .tb-hi-notice { display: block; width: 100%; min-height: 2.75rem; margin: 0 0 0.9rem; padding: 0.55rem 0.8rem; text-align: left;
+  border: 1px solid var(--tb-border, #E6E6E6); border-left: 4px solid var(--tb-accent, #7C6CF0); border-radius: 6px;
+  background: var(--tb-accent-wash, #EEEBFD); color: var(--tb-ink, #2B2B2B); font: inherit; font-weight: 600; cursor: pointer; }
+${H} .tb-hi-notice::after { content: " ▸"; color: var(--tb-muted, #6E6E73); }
+${H} .tb-hi-notice[aria-expanded="true"]::after { content: " ▾"; }
+${H} .tb-hi-pending { margin: -0.4rem 0 1rem; }
+${H} .tb-hi-tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0 0 0.6rem; border-bottom: 1px solid var(--tb-border, #E6E6E6); }
+${H} [role="tab"] { min-height: 2.75rem; border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px; padding: 0.4rem 0.75rem;
+  background: none; color: var(--tb-muted, #6E6E73); font: inherit; font-weight: 600; cursor: pointer; }
+${H} [role="tab"][aria-selected="true"] { border-bottom-color: var(--tb-accent, #7C6CF0); color: var(--tb-ink, #2B2B2B); }
+${H} .tb-hi-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin: 0.4rem 0; }
+${H} .tb-hi-cmp { min-height: 2.75rem; padding: 0.3rem 0.8rem; border: 1px solid var(--tb-accent, #7C6CF0); border-radius: 6px;
+  background: var(--tb-bg, #FFFFFF); color: var(--tb-accent, #7C6CF0); font: inherit; font-weight: 700; cursor: pointer; }
+${H} .tb-hi-minor { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; color: var(--tb-muted, #6E6E73); }
+${H} .tb-hi-minor input { width: 1.1rem; height: 1.1rem; margin: 0; }
+${H} .tb-hi-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--tb-border, #E6E6E6); }
+${H} .tb-hi-list > li { border-bottom: 1px solid var(--tb-border, #E6E6E6); }
+${H} .tb-hi-list > li[hidden] { display: none; }
+${H} .tb-hi-release { padding: 0.5rem 0.25rem; color: var(--tb-accent, #7C6CF0); font-size: 0.85rem; font-weight: 700; }
+${H} .tb-hi-empty { color: var(--tb-muted, #6E6E73); }
+${H} .tb-hi-entry { padding: 0.75rem 0.25rem; }
+${H} .tb-hi-msg { margin: 0; font-family: var(--tb-font-text, serif); font-size: 1.05rem; font-weight: 600; color: var(--tb-ink, #2B2B2B); overflow-wrap: anywhere; }
+${H} .tb-hi-meta { margin: 0.2rem 0 0; color: var(--tb-muted, #6E6E73); font-size: 0.85rem; }
+${H} .tb-hi-state { display: inline-block; margin-right: 0.4rem; padding: 0 0.4rem; border-radius: 4px; font-size: 0.75rem; font-weight: 700;
+  letter-spacing: 0.02em; text-transform: uppercase; color: var(--tb-muted, #6E6E73); border: 1px solid var(--tb-border, #E6E6E6); }
+${diffCss(H)}
+${declinedCss(H)}
+@media (max-width: 768px) {
+  ${H} .tb-hi-top { padding-left: 0.75rem; padding-right: 0.75rem; }
+  ${H} .tb-ed-main { padding: 1rem 0.75rem 2rem; }
+  ${H} .tb-hi-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+`;
+  document.head.append(style);
+};
+
+/** "Ann Author [Author], Jo [Contributor]": the people behind a version, each with their role. */
+export const peopleLine = (people: { who: string; role: string | null }[]): HTMLElement => {
+  const span = el("span", { class: "tb-vrow-people" });
+  people.forEach((p, i) => {
+    if (i) span.append(", ");
+    const one = el("span", { class: "tb-person", text: p.who });
+    const badge = roleBadge(p.role);
+    if (badge) one.append(" ", badge);
+    span.append(one);
+  });
+  return span;
+};
+
+/** "+12 / −3 words": green and red, as the static /history page draws it. */
+export const wordsLine = (v: { added: number; removed: number }): HTMLElement =>
+  el(
+    "span",
+    { class: "tb-words" },
+    el("span", { class: "tb-words-add", text: `+${v.added}` }),
+    " / ",
+    el("span", { class: "tb-words-del", text: `−${v.removed}` }),
+    " words",
+  );
+
+/** One change folded into a version: its summary, who, the day, and a small discussion link. */
+export const changeItem = (c: Change, repo: string, ids?: Set<string>): HTMLElement => {
+  const id = changeAnchor(c);
+  const li = el("li", { class: "tb-vchange", ...(id && ids && !ids.has(id) ? { id } : {}) });
+  if (id) ids?.add(id);
+  li.append(el("span", { class: "tb-vchange-sum", text: c.summary }));
+  if (c.who) li.append(" ", peopleLine([{ who: c.who, role: c.role }]));
+  li.append(" ", el("span", { class: "tb-vchange-date", text: day(c.date) }));
+  const link = discussionUrl(c, repo);
+  if (link)
+    li.append(
+      " ",
+      el("a", {
+        class: "tb-discussion",
+        href: link,
+        target: "_blank",
+        rel: "noopener noreferrer",
+        text: "discussion",
+      }),
+    );
+  return li;
+};
+
+/** The first change's summary, and "+n more" opening each change with who made it. */
+export const changesLine = (
+  changes: Change[],
+  fallback: string,
+  repo: string,
+  ids?: Set<string>,
+): Node[] => {
+  const first = el("span", { class: "tb-vrow-sum", text: changes[0]?.summary ?? fallback });
+  if (changes.length <= 1 && !changeAnchor(changes[0] ?? ({} as Change))) return [first];
+  const list = el("ol", {});
+  for (const c of changes) list.append(changeItem(c, repo, ids));
+  return [
+    first,
+    el(
+      "details",
+      { class: "tb-vrow-more" },
+      el("summary", { text: changes.length > 1 ? `+${changes.length - 1} more` : "details" }),
+      list,
+    ),
+  ];
+};
+
 let closeCurrent: (() => void) | null = null;
 export const closeIfOpen = () => closeCurrent?.();
 
@@ -233,6 +285,7 @@ export const openHistory = (o: HistoryOptions) => {
   const previousOverflow = document.body.style.overflow;
   let controller: AbortController | null = null;
   let listScroll = 0;
+  const repo = /^https:\/\/github\.com\/([^/]+\/[^/]+)\//.exec(o.githubHref)?.[1] ?? "";
 
   const overlay = el("div", {
     id: OVERLAY_ID,
@@ -282,98 +335,119 @@ export const openHistory = (o: HistoryOptions) => {
     return { signal: c.signal, done: () => clearTimeout(timer), current: () => controller === c };
   };
 
-  // The page's history: its published versions, what is being edited, the releases.
+  // The page's history, what readers have suggested, what was declined.
   let page: PageHistory | null = null;
-  let releases: { tag: string; date: string }[] = [];
-  let proposed: OpenItem[] = [];
-  /** What the authors declined on this page: the function's answer, else the build's copy. */
+  let releases: Release[] = [];
+  let open: OpenItem[] = [];
   let declined: DeclinedItem[] = [];
-  let picking: Entry | null = null; // Compare: the first version picked
+  let tab: "versions" | "open" | "declined" = "versions";
+  let showMinor = false;
+  let pendingOpen = false;
+  // Compare's two picks: the "from" (older) and "to" (newer) columns, by version id.
+  let pick: { from: string; to: string } | null = null;
 
-  const revUrl = (params: Record<string, string>) => {
-    const url = new URL(o.endpoint, location.href);
-    for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-    return url.toString();
+  /** The address bar says which diff is open, so it can be shared; back to the page's own on leaving it. */
+  const setUrl = (params: Record<string, string> | null) => {
+    try {
+      const url = new URL(location.href);
+      url.searchParams.delete("changes");
+      url.searchParams.delete("compare");
+      for (const [k, v] of Object.entries(params ?? {})) url.searchParams.set(k, v);
+      if (url.href !== location.href) history.replaceState(history.state, "", url.href);
+    } catch {
+      /* the address stays as it was */
+    }
   };
-  const pathOf = (e: Entry) => e.path ?? page?.source ?? o.path;
-  const newest = () => page?.published[0] ?? null;
 
-  /** "9 October 2026 · Ann Author [Author] · #7": who, in what role, and where it came from. */
-  const metaLine = (
-    e: { date: string; who: string; role: string | null; pr?: number },
-    state?: string,
-  ) => {
-    const p = el("p", { class: "tb-hi-meta" });
-    if (state) p.append(el("span", { class: "tb-hi-state", text: state }));
-    p.append(`${when(e.date)}${e.who ? ` · ${e.who}` : ""}`);
-    const badge = roleBadge(e.role);
-    if (badge) p.append(" ", badge);
-    if (e.pr && o.githubHref)
-      p.append(
-        " · ",
+  const known = () => [
+    ...(page?.versions ?? []).flatMap((v) => v.changes),
+    ...(page?.waiting ?? []),
+  ];
+
+  /** An open suggestion, a waiting change: who, role, date, summary, discussion link. */
+  const pendingItem = (it: OpenItem) =>
+    el(
+      "li",
+      { class: "tb-hi-entry" },
+      el("p", { class: "tb-hi-msg", text: it.summary || openKind(it) }),
+      el(
+        "p",
+        { class: "tb-hi-meta" },
+        el("span", { class: "tb-hi-state", text: openKind(it) }),
+        peopleLine([{ who: it.who?.name ?? "A reader", role: openRole(it, known()) }]),
+        ` · ${day(it.date)} · `,
         el("a", {
-          href: o.githubHref.replace(/\/commits\/.*$/, `/pull/${e.pr}`),
+          class: "tb-discussion",
+          href: it.url,
           target: "_blank",
           rel: "noopener noreferrer",
-          text: `#${e.pr}`,
+          text: "discussion",
+        }),
+      ),
+    );
+  const waitingItem = (c: Change) => {
+    const li = el("li", { class: "tb-hi-entry" });
+    li.append(
+      el("p", { class: "tb-hi-msg", text: c.summary }),
+      el(
+        "p",
+        { class: "tb-hi-meta" },
+        el("span", { class: "tb-hi-state", text: "Accepted" }),
+        ...(c.who ? [peopleLine([{ who: c.who, role: c.role }]), " · "] : []),
+        day(c.date),
+      ),
+    );
+    const link = discussionUrl(c, repo);
+    if (link)
+      li.lastElementChild!.append(
+        " · ",
+        el("a", {
+          class: "tb-discussion",
+          href: link,
+          target: "_blank",
+          rel: "noopener noreferrer",
+          text: "discussion",
         }),
       );
-    return p;
+    return li;
   };
 
-  /** Show changes, inline under the version: its diff against the version before it. */
-  const showChanges = (e: Entry, slot: HTMLElement, button: HTMLButtonElement) => {
-    if (!slot.hidden) {
-      slot.hidden = true;
-      button.setAttribute("aria-pressed", "false");
-      return;
-    }
-    button.setAttribute("aria-pressed", "true");
-    slot.hidden = false;
-    slot.textContent = "";
-    slot.append(status("Loading what changed…"));
-    o.track("page_revision_opened");
-    const c = new AbortController();
-    const timer = setTimeout(() => c.abort(), FETCH_TIMEOUT);
-    getJson(revUrl({ sha: e.sha, path: pathOf(e) }), c.signal)
-      .then((data) => {
-        const d = data as {
-          before?: unknown;
-          after?: unknown;
-          status?: unknown;
-          previousPath?: unknown;
-        };
-        const before = typeof d.before === "string" ? d.before : "";
-        const after = typeof d.after === "string" ? d.after : "";
-        slot.textContent = "";
-        if (d.status === "added")
-          slot.append(
-            el("p", {
-              class: "tb-ed-panel tb-ed-muted",
-              text: "This is the page’s first published version.",
-            }),
-          );
-        const moved = typeof d.previousPath === "string" && d.previousPath !== pathOf(e);
-        if (moved)
-          slot.append(
-            el("p", {
-              class: "tb-ed-panel tb-ed-muted",
-              text: `The page moved to where it is now${body(before) === body(after) ? "; its text didn’t change." : "."}`,
-            }),
-          );
-        if (!moved || body(before) !== body(after)) slot.append(renderRichDiff(before, after));
-      })
-      .catch((err) => {
-        slot.textContent = "";
-        slot.append(failure(err, "What changed couldn’t be loaded just now."));
-      })
-      .finally(() => clearTimeout(timer));
+  /** "2 accepted changes will appear in the next publish · 1 suggestion waiting for the authors". */
+  const notice = () => {
+    const w = page?.waiting.length ?? 0;
+    const s = open.length;
+    if (!w && !s) return null;
+    const words = [
+      w ? `${w} accepted change${w === 1 ? "" : "s"} will appear in the next publish` : "",
+      s ? `${s} suggestion${s === 1 ? "" : "s"} waiting for the authors` : "",
+    ].filter(Boolean);
+    const btn = el("button", {
+      type: "button",
+      class: "tb-hi-notice",
+      "aria-expanded": String(pendingOpen),
+      text: words.join(" · "),
+    });
+    const list = el("ol", { class: "tb-hi-list tb-hi-pending", hidden: !pendingOpen });
+    for (const c of page?.waiting ?? []) list.append(waitingItem(c));
+    for (const it of open) list.append(pendingItem(it));
+    btn.addEventListener("click", () => {
+      pendingOpen = !pendingOpen;
+      btn.setAttribute("aria-expanded", String(pendingOpen));
+      list.hidden = !pendingOpen;
+    });
+    return [btn, list];
   };
 
-  /** A view in place of the timeline, with ← back to it. */
-  const view = (title: string, banner: string) => {
+  const versions = () => page?.versions ?? [];
+  const byId = (id: string) => versions().find((v) => v.id === id) ?? null;
+  /** The version before `v` (older), or null for the first. */
+  const older = (v: Version) => versions()[versions().indexOf(v) + 1] ?? null;
+
+  // --- the diff view: Changes (a version against the one before) and Compare ---
+  const showDiff = (a: Version | null, b: Version) => {
     listScroll = main.scrollTop;
     inner.textContent = "";
+    const list = versions();
     const back = el("button", {
       type: "button",
       class: "tb-hi-btn tb-hi-back",
@@ -381,220 +455,262 @@ export const openHistory = (o: HistoryOptions) => {
     });
     back.addEventListener("click", () => {
       controller?.abort();
-      showTimeline();
+      setUrl(null);
+      showList();
     });
-    const box = el("div", {});
+    const [from, to] = a && list.indexOf(a) < list.indexOf(b) ? [b, a] : [a, b];
+    const adjacent = !from || older(to) === from;
+    // ← Older steps the pair one version back, Newer → one forward.
+    const step = (by: number) => {
+      const i = list.indexOf(to) + by;
+      const j = from ? list.indexOf(from) + by : i + 1;
+      if (i < 0 || i >= list.length) return null;
+      return [list[j] ?? null, list[i]!] as const;
+    };
+    const stepBtn = (by: number, text: string) => {
+      const target = step(by);
+      const b2 = el("button", { type: "button", class: "tb-hi-btn", text, disabled: !target });
+      b2.addEventListener("click", () => target && showDiff(target[0], target[1]));
+      return b2;
+    };
+    const head = el("h2", {
+      class: "tb-hi-head",
+      text: from
+        ? `Changes between ${day(from.date)} and ${day(to.date)}${to === list[0] ? " (the current version)" : ""}`
+        : `The first published version, ${day(to.date)}`,
+    });
+    const box = el("div", { class: "tb-hi-diff" }, status("Loading what changed…"));
+    const read = el("a", {
+      class: "tb-hi-btn",
+      href: versionHref(to.id),
+      "data-router-ignore": "",
+      text: "Read this version",
+    });
     inner.append(
       back,
-      el("div", { class: "tb-hi-banner", role: "status", text: banner }),
-      el("div", { class: "tb-hi-head" }, el("h2", { text: title })),
+      head,
+      el(
+        "div",
+        { class: "tb-hi-step" },
+        stepBtn(1, "← Older change"),
+        stepBtn(-1, "Newer change →"),
+      ),
+      el("p", { class: "tb-hi-readv" }, read),
       box,
     );
     main.scrollTop = 0;
     back.focus();
-    return box;
-  };
-
-  /** Read this version: the page as it was, with a clear banner. */
-  const readVersion = (e: Entry) => {
-    const box = view(e.summary, `You are reading the version of ${when(e.date)}.`);
-    box.append(status("Loading this version…"));
-    o.track("page_version_read");
+    setUrl(adjacent ? { changes: to.id } : { compare: `${from!.id}..${to.id}` });
+    o.track(adjacent ? "page_changes_opened" : "page_versions_compared");
     const req = fresh();
-    getJson(revUrl({ sha: e.sha, path: pathOf(e) }), req.signal)
-      .then((data) => {
-        if (!req.current()) return;
-        const html = (data as { html?: unknown }).html;
-        box.textContent = "";
-        box.append(
-          typeof html === "string" && html
-            ? el("div", { class: "tb-ed-panel tb-ed-preview" }, sanitise(html))
-            : el("p", { class: "tb-ed-muted", text: "The page was taken down in this version." }),
-        );
-      })
-      .catch((err) => {
-        if (!req.current()) return;
-        box.textContent = "";
-        box.append(failure(err, "This version couldn’t be loaded just now."));
-      })
-      .finally(req.done);
-  };
-
-  /** Compare two versions: the older on the left of the diff, the newer after it. */
-  const compare = (a: Entry, b: Entry) => {
-    const [older, newer] = a.date <= b.date ? [a, b] : [b, a];
-    const label = (v: Entry) =>
-      `the version of ${when(v.date)}${v === newest() ? " (the one you read now)" : ""}`;
-    const box = view("Compare versions", `Changes from ${label(older)} to ${label(newer)}.`);
-    box.append(status("Loading the two versions…"));
-    o.track("page_versions_compared");
-    const req = fresh();
-    getJson(revUrl({ sha: newer.sha, base: older.sha, path: pathOf(newer) }), req.signal)
+    const toPath = pathOf(page!, to);
+    const fromPath = from ? pathOf(page!, from) : toPath;
+    getJson(
+      revisionUrl(o.endpoint, {
+        sha: to.sha,
+        base: from?.sha ?? to.sha,
+        path: toPath,
+        ...(fromPath !== toPath ? { bpath: fromPath } : {}),
+      }),
+      req.signal,
+    )
       .then((data) => {
         if (!req.current()) return;
         const d = data as { before?: unknown; after?: unknown };
+        const after = typeof d.after === "string" ? d.after : "";
         box.textContent = "";
         box.append(
-          el(
-            "div",
-            { class: "tb-hi-diff" },
-            renderRichDiff(
-              typeof d.before === "string" ? d.before : "",
-              typeof d.after === "string" ? d.after : "",
-            ),
-          ),
+          renderRichDiff(from ? (typeof d.before === "string" ? d.before : "") : "", after),
         );
       })
       .catch((err) => {
         if (!req.current()) return;
         box.textContent = "";
-        box.append(failure(err, "The versions couldn’t be compared just now."));
+        box.append(failure(err, "What changed couldn’t be loaded just now."));
       })
       .finally(req.done);
   };
 
-  /** One version in the timeline, with Show changes, Read this version and Compare. */
-  const entryItem = (e: Entry, state: string | undefined) => {
-    const li = el("li", { class: "tb-hi-entry" });
-    const slot = el("div", { class: "tb-hi-diff", hidden: true });
-    const show = el("button", { type: "button", "aria-pressed": "false", text: "Show changes" });
-    show.addEventListener("click", () => showChanges(e, slot, show));
-    const read = el("button", { type: "button", text: "Read this version" });
-    read.addEventListener("click", () => readVersion(e));
-    const cmp = el("button", {
-      type: "button",
-      text: picking ? (picking === e ? "Cancel compare" : "Compare with this") : "Compare…",
+  // --- the list ---
+  const radio = (v: Version, col: "from" | "to") => {
+    const input = el("input", {
+      type: "radio",
+      name: `tb-hi-${col}`,
+      value: v.id,
+      "aria-label": `${col === "from" ? "Compare from" : "Compare to"} the version of ${day(v.date)}`,
+    }) as HTMLInputElement;
+    input.checked = pick?.[col] === v.id;
+    input.addEventListener("change", () => {
+      if (pick) pick[col] = v.id;
     });
-    cmp.addEventListener("click", () => {
-      if (!picking) {
-        picking = e;
-        showTimeline();
-      } else if (picking === e) {
-        picking = null;
-        showTimeline();
-      } else {
-        const first = picking;
-        picking = null;
-        compare(first, e);
-      }
-    });
-    const actions = el("div", { class: "tb-hi-actions" }, show, read, cmp);
-    const now = newest();
-    if (!picking && now && now.sha !== e.sha) {
-      const withNow = el("button", { type: "button", text: "Compare with now" });
-      withNow.addEventListener("click", () => compare(e, now));
-      actions.append(withNow);
-    }
-    li.append(el("p", { class: "tb-hi-msg", text: e.summary }), metaLine(e, state), actions, slot);
-    return li;
+    return el("label", { class: "tb-vrow-radio" }, input);
   };
 
-  const openItem = (it: OpenItem) => {
-    const li = el("li", { class: "tb-hi-entry" });
+  const versionRow = (v: Version) => {
+    const li = el("li", { class: "tb-vrow", ...(v.minor ? { "data-minor": "" } : {}) });
+    li.hidden = !!v.minor && !showMinor;
+    const changes = el("button", { type: "button", text: "Changes" });
+    changes.addEventListener("click", () => showDiff(older(v), v));
     li.append(
-      el("p", { class: "tb-hi-msg", text: it.summary || openKind(it) }),
-      metaLine(
-        {
-          date: it.date,
-          who: it.who?.name ?? "A reader",
-          role: openRole(it, [...(page?.published ?? []), ...(page?.drafts ?? [])]),
-        },
-        `Proposed · ${openKind(it)}`,
-      ),
+      el("span", { class: "tb-vrow-pick" }, radio(v, "from"), radio(v, "to")),
       el(
-        "div",
-        { class: "tb-hi-actions" },
-        el("a", {
-          href: it.url,
-          target: "_blank",
-          rel: "noopener noreferrer",
-          text: `See #${it.number} on GitHub ↗`,
-        }),
+        "span",
+        { class: "tb-vrow-body" },
+        el("span", { class: "tb-vrow-date", text: day(v.date) }),
+        ...(peopleOf(v.changes).length ? [peopleLine(peopleOf(v.changes))] : []),
+        ...changesLine(v.changes, summaryOf(v), repo),
+        wordsLine(v),
+        ...(v.minor ? [el("span", { class: "tb-vrow-minor", text: "minor" })] : []),
+        el(
+          "span",
+          { class: "tb-vrow-act tb-hi-actions" },
+          el("a", { href: versionHref(v.id), "data-router-ignore": "", text: "Read" }),
+          changes,
+        ),
       ),
     );
     return li;
   };
 
-  /** A declined proposal, note or suggestion (batch 2c), at the date it was declined. */
-  const declinedEntry = (d: DeclinedItem) =>
-    el(
-      "li",
-      { class: "tb-hi-entry tb-hi-declined-entry" },
-      el("p", { class: "tb-hi-msg", text: d.summary || declinedKind(d) }),
-      el(
-        "p",
-        { class: "tb-hi-meta" },
-        el("span", { class: "tb-hi-state tb-hi-declined", text: "Declined" }),
-        `${declinedKind(d).replace(/^Declined /, "")} · ${when(d.date)}`,
-      ),
-      declinedDetails(d, o.endpoint),
-    );
+  const compareButton = () => {
+    const b = el("button", {
+      type: "button",
+      class: "tb-hi-cmp",
+      text: "Compare selected versions",
+    });
+    b.addEventListener("click", () => {
+      const a = pick && byId(pick.from);
+      const c = pick && byId(pick.to);
+      if (!a || !c || a === c) {
+        b.after(
+          el("p", {
+            class: "tb-ed-muted",
+            role: "status",
+            text: "Pick two different versions to compare.",
+          }),
+        );
+        return;
+      }
+      showDiff(a, c);
+    });
+    return b;
+  };
 
-  const showTimeline = () => {
+  const showList = () => {
     inner.textContent = "";
     if (!page) return;
-    if (picking)
-      inner.append(
-        el("p", {
-          class: "tb-hi-picking",
-          role: "status",
-          text: `Comparing the version of ${when(picking.date)}: pick the other version, below.`,
-        }),
-      );
-    // Being edited: what is proposed, then what is accepted but not yet published.
-    if (proposed.length || page.drafts.length) {
+    const n = notice();
+    if (n) inner.append(...n);
+    const tabs = el("div", { class: "tb-hi-tabs", role: "tablist", "aria-label": "Show" });
+    const tabBtn = (id: typeof tab, text: string) => {
+      const b = el("button", {
+        type: "button",
+        role: "tab",
+        "aria-selected": String(tab === id || (id === "open" && tab === "declined")),
+        text,
+      });
+      b.addEventListener("click", () => {
+        tab = id;
+        showList();
+      });
+      return b;
+    };
+    tabs.append(
+      tabBtn("versions", "Versions"),
+      tabBtn(
+        "open",
+        `Suggestions${open.length + declined.length ? ` (${open.length + declined.length})` : ""}`,
+      ),
+    );
+    inner.append(tabs);
+
+    if (tab !== "versions") {
+      // Suggestions: Open or Declined, each with what was said about it.
+      const sub = el("div", { class: "tb-hi-bar", role: "group", "aria-label": "Suggestions" });
+      for (const [id, text] of [
+        ["open", `Open (${open.length})`],
+        ["declined", `Declined (${declined.length})`],
+      ] as const) {
+        const b = el("button", {
+          type: "button",
+          class: "tb-hi-btn",
+          "aria-pressed": String(tab === id),
+          text,
+        });
+        b.addEventListener("click", () => {
+          tab = id;
+          showList();
+        });
+        sub.append(b);
+      }
       const list = el("ol", { class: "tb-hi-list" });
-      for (const it of proposed) list.append(openItem(it));
-      for (const e of page.drafts) list.append(entryItem(e, "Being edited"));
+      if (tab === "open") for (const it of open) list.append(pendingItem(it));
+      else
+        for (const d of declined)
+          list.append(
+            el(
+              "li",
+              { class: "tb-hi-entry" },
+              el("p", { class: "tb-hi-msg", text: d.summary || openKind(d) }),
+              declinedDetails(d, o.endpoint),
+            ),
+          );
       inner.append(
-        el(
-          "section",
-          { class: "tb-hi-band tb-hi-editing", "aria-labelledby": "tb-hi-editing" },
-          el("h2", { id: "tb-hi-editing", text: "Being edited" }),
-          el("p", {
-            text: "Proposals and notes waiting for the authors, and changes they have accepted that readers will see when the book is next published.",
-          }),
-          list,
-        ),
+        sub,
+        list.childElementCount
+          ? list
+          : el("p", {
+              class: "tb-hi-empty",
+              text:
+                tab === "open"
+                  ? "No suggestions are waiting for the authors."
+                  : "Nothing on this page has been declined.",
+            }),
       );
+      main.scrollTop = 0;
+      return;
     }
-    const list = el("ol", { class: "tb-hi-list" });
-    // Declined items fall where they were declined, among the published versions.
-    const pending = [...declined].sort((a, b) => b.date.localeCompare(a.date));
-    for (const row of withReleases(page.published, releases)) {
-      const at = "release" in row ? row.release.date : row.entry.date;
-      while (pending.length && pending[0]!.date > at) list.append(declinedEntry(pending.shift()!));
-      if ("release" in row)
-        list.append(
+
+    const list = versions();
+    if (!list.length) {
+      inner.append(
+        el("p", { class: "tb-hi-empty", text: "This page has no published versions yet." }),
+      );
+      return;
+    }
+    // The newest version shown and the one before it, as Wikipedia picks them.
+    const seen = list.filter((v) => showMinor || !v.minor);
+    pick ??= { to: (seen[0] ?? list[0]!).id, from: (seen[1] ?? seen[0] ?? list[0]!).id };
+    const minors = list.filter((v) => v.minor).length;
+    const minor = el("label", { class: "tb-hi-minor" });
+    const box = el("input", { type: "checkbox" }) as HTMLInputElement;
+    box.checked = showMinor;
+    minor.append(box, `Show minor changes${minors ? ` (${minors})` : ""}`);
+    const ol = el("ol", { class: "tb-hi-list" });
+    box.addEventListener("change", () => {
+      showMinor = box.checked;
+      for (const li of Array.from(ol.querySelectorAll<HTMLElement>(".tb-vrow[data-minor]")))
+        li.hidden = !showMinor;
+    });
+    // Releases are milestones where they fall: above the versions they contain.
+    const marks = [...releases].sort((a, b) => b.date.localeCompare(a.date));
+    for (const v of list) {
+      while (marks.length && marks[0]!.date >= v.date) {
+        const r = marks.shift()!;
+        ol.append(
           el("li", {
             class: "tb-hi-release",
             role: "separator",
-            "aria-label": `${releaseLabel(row.release.tag)}, ${when(row.release.date)}`,
-            text: `${releaseLabel(row.release.tag)} · ${when(row.release.date)}`,
+            text: `${releaseLabel(r.tag)} · ${day(r.date)}`,
           }),
         );
-      else list.append(entryItem(row.entry, undefined));
+      }
+      ol.append(versionRow(v));
     }
-    for (const d of pending) list.append(declinedEntry(d));
     inner.append(
-      el(
-        "section",
-        { class: "tb-hi-band", "aria-labelledby": "tb-hi-published" },
-        el("h2", {
-          id: "tb-hi-published",
-          text: declined.length ? "Published and declined" : "Published",
-        }),
-        el("p", {
-          text: page.published.length
-            ? declined.length
-              ? "What readers have seen, and what the authors declined and why, newest first."
-              : "What readers have seen, newest first."
-            : declined.length
-              ? "This page has no published versions yet. What the authors declined, and why:"
-              : "This page has no published versions yet.",
-        }),
-        list,
-      ),
+      el("div", { class: "tb-hi-bar" }, compareButton(), minor),
+      ol,
+      ...(list.length > 1 ? [el("div", { class: "tb-hi-bar" }, compareButton())] : []),
     );
     main.scrollTop = listScroll;
   };
@@ -608,7 +724,7 @@ export const openHistory = (o: HistoryOptions) => {
     }
     if (e.key !== "Tab") return;
     const items = Array.from(
-      overlay.querySelectorAll<HTMLElement>("a[href], button, [tabindex]"),
+      overlay.querySelectorAll<HTMLElement>("a[href], button, input, summary, [tabindex]"),
     ).filter(
       (n) => !(n as HTMLButtonElement).disabled && n.tabIndex >= 0 && !n.closest("[hidden]"),
     );
@@ -622,6 +738,7 @@ export const openHistory = (o: HistoryOptions) => {
   const close = () => {
     closeCurrent = null;
     controller?.abort();
+    setUrl(null);
     document.removeEventListener("keydown", onKeydown, true);
     overlay.remove();
     document.body.style.overflow = previousOverflow;
@@ -638,82 +755,52 @@ export const openHistory = (o: HistoryOptions) => {
 
   inner.append(status("Loading this page’s history…"));
   const req = fresh();
-  // The book's history (built with the site); a site built before it has the
-  // page's published list alone. What is proposed comes from the function, and
-  // its absence never stops the rest.
-  const fromBook = o.bookHistoryUrl
-    ? getJson(o.bookHistoryUrl, req.signal).then((data) => {
-        const h = readBookHistory(data);
-        const found = h?.pages.find((p) => p.source === o.path) ?? null;
-        if (h) releases = h.releases;
-        if (h && !declined.length)
-          declined = readDeclined(h.declined).filter((d) => d.files?.includes(o.path));
-        return found;
-      })
-    : Promise.resolve(null);
   const api = historyApi(o.endpoint, o.path, { declined: "1" });
-  const open = api
+  const fromApi = api
     ? getJson(api, req.signal)
         .then((data) => {
-          declined = readDeclined((data as { declined?: unknown })?.declined);
-          return ((data as { items?: OpenItem[] })?.items ?? []).filter(
-            (i) => i && typeof i.url === "string",
-          );
+          const d = data as { items?: OpenItem[]; declined?: unknown };
+          return {
+            items: (d?.items ?? []).filter((i) => i && typeof i.url === "string"),
+            declined: Array.isArray(d?.declined) ? readDeclined(d.declined) : null,
+          };
         })
-        .catch(() => [] as OpenItem[])
-    : Promise.resolve([] as OpenItem[]);
-  fromBook
-    .catch(() => null)
-    .then(async (found) => {
-      if (found) return found;
-      // Before history.json: the page's published revisions.
-      const list = (await getJson(o.listUrl, req.signal)) as {
-        sha: string;
-        date: string;
-        who: string;
-        message: string;
-        path: string;
-      }[];
-      return {
-        path: "",
-        source: o.path,
-        title: o.title,
-        published: (Array.isArray(list) ? list : []).map((r, i, all) => ({
-          sha: r.sha,
-          date: r.date,
-          who: r.who,
-          role: null,
-          summary: summary(r.message ?? "", i === all.length - 1),
-          ...(r.path !== o.path ? { path: r.path } : {}),
-        })),
-        drafts: [],
-        releases: {},
-      } satisfies PageHistory;
-    })
-    .then(async (found) => {
+        .catch(() => ({ items: [] as OpenItem[], declined: null }))
+    : Promise.resolve({ items: [] as OpenItem[], declined: null });
+  (o.bookHistoryUrl
+    ? getJson(o.bookHistoryUrl, req.signal)
+    : Promise.reject(new Error("no history"))
+  )
+    .then(async (data) => {
+      const h = readBookHistory(data);
+      const found = h?.pages.find((p) => p.source === o.path);
+      if (!h || !found) throw new Error("not in the book's history");
       page = found;
-      // "a reader": anonymous proposals whose commits predate the Proposed-by
-      // trailer (the build has no GitHub access). One call asks for all their
-      // names; without it, "a reader" stands.
-      const all = [...found.published, ...found.drafts];
-      const shas = [...new Set(all.filter((e) => e.who === A_READER).map((e) => e.sha))].slice(
-        0,
-        MAX_NAMES,
-      );
+      releases = h.releases;
+      // "a reader": anonymous proposals whose commits predate the Proposed-by trailer
+      // (the build has no GitHub access). One call asks for all their names; without
+      // it, "a reader" stands.
+      const readers = known().filter((c) => c.who === A_READER && c.sha);
+      const shas = [...new Set(readers.map((c) => c.sha!))].slice(0, MAX_NAMES);
       const names = shas.length
-        ? getJson(revUrl({ shas: shas.join(",") }), req.signal)
+        ? getJson(revisionUrl(o.endpoint, { shas: shas.join(",") }), req.signal)
             .then((d) => (d as { names?: Record<string, unknown> } | null)?.names ?? {})
             .catch(() => ({}) as Record<string, unknown>)
         : Promise.resolve({} as Record<string, unknown>);
-      const [got, items] = await Promise.all([names, open]);
-      for (const e of all) {
-        const name = got[e.sha];
-        if (e.who === A_READER && typeof name === "string" && name.trim())
-          e.who = name.trim().slice(0, 80);
+      const [got, api2] = await Promise.all([names, fromApi]);
+      for (const c of readers) {
+        const name = got[c.sha!];
+        if (typeof name === "string" && name.trim()) c.who = name.trim().slice(0, 80);
       }
-      proposed = items;
+      open = api2.items;
+      declined = api2.declined ?? readDeclined(h.declined).filter((d) => d.files?.includes(o.path));
       if (!req.current()) return;
-      showTimeline();
+      const s = o.start;
+      const pair = s?.compare?.map(byId);
+      const one = s?.changes ? byId(s.changes) : null;
+      if (pair?.[0] && pair[1]) showDiff(pair[0], pair[1]);
+      else if (one) showDiff(older(one), one);
+      else showList();
     })
     .catch((err) => {
       if (!req.current()) return;

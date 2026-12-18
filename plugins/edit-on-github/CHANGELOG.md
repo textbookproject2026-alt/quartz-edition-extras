@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- History redesign (18 Dec 2026). Page history is Wikipedia's revision history:
+  one row per published version (date, people with roles, summary, +n / −n words,
+  Read, Changes), minor ones behind "Show minor changes", two radio columns and
+  Compare, a one-line notice of what waits to be published and what readers
+  suggested, and Suggestions (Open / Declined). The diff shows only changed
+  paragraphs with their ¶, a greyed paragraph either side and "Show whole page",
+  with ← Older / Newer → stepping. Read opens the old version in the page itself at
+  `?version=<id>` (version.ts) under a sticky banner; `?changes=<id>` and
+  `?compare=<a>..<b>` open the diff. /history (book-history.ts) enhances
+  quartz-book's static activity bar and day-grouped list: filters combine from the
+  address, open suggestions are added, follow links land on their item wherever it
+  is. Reads history.json version 2 only.
+
+### Removed
+
+- Page statistics in ⋯. Book statistics is now on every page, opening the public
+  dashboard on that page (the front page: the whole book).
+
 ### Fixed
 
 - "This is urgent" (18 Dec 2026): the checkbox was invisible on the books (0px
