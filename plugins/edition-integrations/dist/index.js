@@ -9070,6 +9070,8 @@ var hypothesisLoader = `
   }
   var off = false
   try { off = !!window.tbPrefs && window.tbPrefs.get("annotations") === "off" } catch (e) {}
+  // An old version (edit-on-github's ?version=<id>): margin comments belong to the current text.
+  if (/[?&]version=/.test(location.search)) off = true
   if (!off) window.tbLoadHypothesis()
 })()
 `;

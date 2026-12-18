@@ -1,59 +1,50 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   anchorOf,
+  changeAnchor,
+  discussionUrl,
   followUrl,
-  itemState,
-  bookRows,
   historyApi,
-  matchesFilter,
+  itemState,
   openKind,
   openRole,
+  peopleOf,
   readBookHistory,
   readDeclined,
   releaseLabel,
-  withReleases,
+  summaryOf,
+  versionHref,
 } from "../src/components/scripts/timeline";
-import type { BookHistory, Entry, OpenItem } from "../src/components/scripts/timeline";
-import { mountBookHistory } from "../src/components/scripts/book-history";
+import type { Change, OpenItem, Version } from "../src/components/scripts/timeline";
+import { mountBookHistory, passes, readFilters } from "../src/components/scripts/book-history";
 
-const e = (sha: string, date: string, who = "Ann", role: Entry["role"] = "author"): Entry => ({
-  sha,
-  date,
+// quartz-book's own /history markup and the history.json it was made from
+// (test/fixtures: written by its historyPageMarkdown).
+const FIXTURES = `${__dirname}/fixtures`;
+const PAGE = readFileSync(`${FIXTURES}/history-page.html`, "utf8");
+const BUILT = JSON.parse(readFileSync(`${FIXTURES}/history.json`, "utf8"));
+
+const ch = (
+  who: string,
+  role: Change["role"],
+  summary: string,
+  extra: Partial<Change> = {},
+): Change => ({
+  date: "2026-10-01",
   who,
   role,
-  summary: `change ${sha}`,
+  summary,
+  ...extra,
 });
 
-const history: BookHistory = {
-  version: 1,
-  releases: [{ tag: "v2026", date: "2026-03-01" }],
-  pages: [
-    {
-      path: "/chapters/one",
-      source: "chapters/one.md",
-      title: "One",
-      published: [e("c", "2026-04-01"), e("a", "2026-02-01")],
-      drafts: [e("d", "2026-05-01", "Bo", "contributor")],
-      releases: {},
-    },
-    {
-      path: "/chapters/two",
-      source: "chapters/two.md",
-      title: "Two",
-      published: [e("b", "2026-02-15", "Cy", "editor")],
-      drafts: [],
-      releases: {},
-    },
-  ],
-};
-
-describe("the version history's three states", () => {
-  it("reads only the book's history file", () => {
-    expect(readBookHistory(history)).toBe(history);
-    expect(readBookHistory({ version: 2, pages: [], releases: [] })).toBeNull();
-    expect(readBookHistory(null)).toBeNull();
+describe("the version history's data", () => {
+  it("reads only the book's history file, version 2", () => {
+    expect(readBookHistory(BUILT)).toBe(BUILT);
+    expect(readBookHistory({ version: 1, pages: [], releases: [] })).toBeNull();
     expect(readBookHistory([])).toBeNull();
+    expect(readBookHistory(null)).toBeNull();
   });
 
   it("names releases as editions for a year, else by number", () => {
@@ -62,428 +53,350 @@ describe("the version history's three states", () => {
   });
 
   it("puts /api/history beside the configured page-revision endpoint, with its book", () => {
-    expect(historyApi("https://fn.example/api/page-revision?book=ont", "chapters/one.md")).toBe(
-      "https://fn.example/api/history?book=ont&path=chapters%2Fone.md",
+    expect(historyApi("https://fn.example/api/page-revision?book=b", "chapters/one.md")).toBe(
+      "https://fn.example/api/history?book=b&path=chapters%2Fone.md",
     );
-    expect(historyApi("/api/page-revision?book=ont")).toBe("/api/history?book=ont");
+    expect(historyApi("/api/page-revision?book=b")).toBe("/api/history?book=b");
   });
 
-  it("places each release above the changes made since it", () => {
-    const rows = withReleases(history.pages[0]!.published, history.releases);
-    expect(rows.map((r) => ("release" in r ? r.release.tag : r.entry.sha))).toEqual([
-      "c",
-      "v2026",
-      "a",
+  it("a version: its people once each, its first summary, what it was when nobody said", () => {
+    const v = (changes: Change[], base?: string): Version => ({
+      id: "2026-10-01",
+      sha: "a",
+      date: "2026-10-01",
+      added: 1,
+      removed: 0,
+      changes,
+      ...(base ? { base } : {}),
+    });
+    const changes = [
+      ch("Ann", "author", "Tidy"),
+      ch("ann", "author", "More"),
+      ch("Bo", "contributor", "Typo"),
+    ];
+    expect(peopleOf(changes)).toEqual([
+      { who: "Ann", role: "author" },
+      { who: "Bo", role: "contributor" },
     ]);
-    // A release newer than every change comes first; one older than all comes last.
-    expect(
-      withReleases(
-        [e("x", "2026-01-01")],
-        [
-          { tag: "v1", date: "2026-06-01" },
-          { tag: "v0", date: "2025-01-01" },
-        ],
-      ).map((r) => ("release" in r ? r.release.tag : r.entry.sha)),
-    ).toEqual(["v1", "x", "v0"]);
+    expect(peopleOf([ch("", null, "Housekeeping")])).toEqual([]);
+    expect(summaryOf(v(changes))).toBe("Tidy");
+    expect(summaryOf(v([]))).toBe("First published");
+    expect(summaryOf(v([], "x"))).toBe("Text changed");
+    expect(versionHref("2026-10-01-2")).toBe("?version=2026-10-01-2");
+  });
+
+  it("a change's discussion: its pull request or issue, and the anchor a follow link uses", () => {
+    expect(discussionUrl(ch("A", null, "s", { pr: 7 }), "o/b")).toBe(
+      "https://github.com/o/b/pull/7",
+    );
+    expect(discussionUrl(ch("A", null, "s", { issue: 9 }), "o/b")).toBe(
+      "https://github.com/o/b/issues/9",
+    );
+    expect(discussionUrl(ch("A", null, "s"), "o/b")).toBe("");
+    expect(changeAnchor(ch("A", null, "s", { pr: 7 }))).toBe("pr-7");
+    expect(changeAnchor(ch("A", null, "s", { issue: 9 }))).toBe("issue-9");
   });
 
   it("gives an open item's person their role on the page, else contributor", () => {
-    const item: OpenItem = {
-      kind: "note",
-      number: 4,
-      url: "u",
-      date: "2026-05-02",
-      summary: "",
-      who: { name: "Reader", github: "ann" },
-      paragraph: 3,
-    };
-    expect(openRole(item, history.pages[0]!.published)).toBe("author");
-    expect(openRole({ ...item, who: { name: "Someone" } }, history.pages[0]!.published)).toBe(
-      "contributor",
-    );
-    expect(openKind(item)).toBe("Note on ¶3");
-    expect(openKind({ ...item, kind: "edit" })).toBe("Proposed edit");
-    expect(openKind({ ...item, kind: "suggestion" })).toBe("Suggestion");
+    const item = { who: { name: "Ann", github: "ann-a" } } as OpenItem;
+    expect(openRole(item, [ch("ann-a", "author", "x")])).toBe("author");
+    expect(openRole(item, [ch("Bo", "editor", "x")])).toBe("contributor");
+    expect(openKind({ kind: "note", paragraph: 4 })).toBe("Note on ¶4");
+    expect(openKind({ kind: "edit" })).toBe("Proposed edit");
   });
 
-  it("lists the whole book newest first and filters it", () => {
-    const rows = bookRows(history);
-    expect(rows.map((r) => `${r.sha}:${r.state}`)).toEqual([
-      "d:drafts",
-      "c:published",
-      "b:published",
-      "a:published",
-    ]);
-    const as = (r: (typeof rows)[number]) => ({ page: r.page.source, who: r.who, state: r.state });
+  it("keeps only well-formed declined items with a GitHub link", () => {
     expect(
-      rows.filter((r) => matchesFilter({ page: "chapters/one.md", person: "", state: "" }, as(r)))
-        .length,
-    ).toBe(3);
-    expect(
-      rows
-        .filter((r) => matchesFilter({ page: "", person: "cy", state: "" }, as(r)))
-        .map((r) => r.sha),
-    ).toEqual(["b"]);
-    expect(
-      rows
-        .filter((r) => matchesFilter({ page: "", person: "", state: "drafts" }, as(r)))
-        .map((r) => r.sha),
-    ).toEqual(["d"]);
-  });
-});
-
-describe("the book's /history page", () => {
-  it("adds what is proposed to the static swimlane and lists every change", async () => {
-    document.body.innerHTML = `<figure class="tb-swim"><svg class="tb-swimlane"><rect class="tb-swim-lane" data-lane="0" y="22" height="34"/>
-      <circle class="tb-swim-dot" data-lane="2" tabindex="0"><title>2026-02-01 · One: change a (Ann)</title></circle>
-      <text class="tb-swim-axis" x="118">2026-01-01</text><text class="tb-swim-axis" x="744">2026-05-01</text></svg></figure>
-      <div data-tb-book-history></div><div class="tb-history-static"><p>plain list</p></div>`;
-    const proposed: OpenItem[] = [
-      {
-        kind: "edit",
-        number: 9,
-        url: "https://github.com/o/b/pull/9",
-        date: "2026-06-01",
-        summary: "Fix a typo",
-        who: { name: "Dee" },
-        files: ["chapters/two.md"],
-      },
-    ];
-    const real = globalThis.fetch;
-    globalThis.fetch = (async (url: string) =>
-      new Response(
-        JSON.stringify(String(url).includes("/api/history") ? { items: proposed } : history),
-        { status: 200 },
-      )) as typeof fetch;
-    try {
-      await mountBookHistory(
-        document.querySelector("[data-tb-book-history]")!,
-        "/.well-known/history.json",
-        "/api/page-revision?book=b",
-      );
-    } finally {
-      globalThis.fetch = real;
-    }
-    const dot = document.querySelector('circle[data-lane="0"]')!;
-    expect(dot.getAttribute("cx")).toBe("744.0"); // after the axis: at its end
-    expect(dot.querySelector("title")!.textContent).toBe(
-      "2026-06-01 · Proposed edit: Fix a typo (Dee)",
-    );
-    expect(document.querySelector(".tb-history-static")!.hasAttribute("hidden")).toBe(true);
-    const items = [...document.querySelectorAll(".tb-bh-summary")].map((n) => n.textContent);
-    expect(items).toEqual(["Fix a typo", "change d", "change c", "change b", "change a"]);
-    const state = document.querySelectorAll<HTMLSelectElement>(".tb-bh-select")[2]!;
-    state.value = "proposed";
-    state.dispatchEvent(new Event("change"));
-    expect([...document.querySelectorAll(".tb-bh-summary")].map((n) => n.textContent)).toEqual([
-      "Fix a typo",
-    ]);
-    // A tap on a dot shows its summary (phones have no hover).
-    document
-      .querySelector<SVGElement>('circle[data-lane="2"]')!
-      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(document.querySelector(".tb-swim-caption")!.textContent).toBe(
-      "2026-02-01 · One: change a (Ann)",
-    );
-  });
-});
-
-describe("declined (batch 2c)", () => {
-  const declined = [
-    {
-      kind: "edit",
-      number: 14,
-      url: "https://github.com/o/b/pull/14",
-      date: "2026-04-15",
-      proposed: "2026-04-10",
-      summary: "Reword the opening",
-      who: { name: "Dee" },
-      files: ["chapters/one.md"],
-      reason: "We keep the original wording.",
-      decliner: "Alec Gordon",
-      comments: [
-        {
-          id: 1,
-          member: "m-0a1b2c3d4e",
-          name: "Mo",
-          date: "2026-04-16T10:00:00Z",
-          text: "Maybe in 2027.",
-        },
-      ],
-    },
-    {
-      kind: "suggestion",
-      number: 6,
-      url: "https://github.com/o/b/issues/6",
-      date: "2026-01-20",
-      proposed: "2026-01-19",
-      summary: "Make it weirder",
-      who: { name: "Ann" },
-      files: ["chapters/two.md"],
-      reason: null,
-      decliner: null,
-      comments: [],
-    },
-    {
-      kind: "note",
-      number: 7,
-      url: "javascript:alert(1)",
-      date: "2026-01-01",
-      summary: "x",
-      comments: [],
-    },
-  ];
-
-  it("keeps only well-formed items with a GitHub link", () => {
-    expect(readDeclined(declined).map((d) => d.number)).toEqual([14, 6]);
-  });
-
-  it("the /history page: a Declined filter, crossed rings for ones declined since the build, reason, decliner, comments, Show changes", async () => {
-    document.body.innerHTML = `<figure class="tb-swim"><svg class="tb-swimlane"><rect class="tb-swim-lane" data-lane="0" y="22" height="34"/>
-      <rect class="tb-swim-lane" data-lane="3" y="124" height="34"/>
-      <g class="tb-swim-dot tb-swim-declined" data-lane="3" data-number="6" tabindex="0"><title>built</title></g>
-      <text class="tb-swim-axis" x="118">2026-01-01</text><text class="tb-swim-axis" x="744">2026-05-01</text></svg></figure>
-      <div data-tb-book-history></div><div class="tb-history-static"><p>plain list</p></div>`;
-    const urls: string[] = [];
-    const real = globalThis.fetch;
-    globalThis.fetch = (async (url: string) => {
-      urls.push(String(url));
-      const body = String(url).includes("change=14")
-        ? {
-            number: 14,
-            files: [{ path: "chapters/one.md", before: "Old opening.\n", after: "New opening.\n" }],
-          }
-        : String(url).includes("/api/history")
-          ? { items: [], declined }
-          : history;
-      return new Response(JSON.stringify(body), { status: 200 });
-    }) as typeof fetch;
-    try {
-      await mountBookHistory(
-        document.querySelector("[data-tb-book-history]")!,
-        "/.well-known/history.json",
-        "/api/page-revision?book=b",
-      );
-      expect(
-        new URL(urls.find((u) => u.includes("/api/history"))!, "https://x").searchParams.get(
-          "declined",
-        ),
-      ).toBe("1");
-      // #6 was drawn by the build; #14 is added; the bad one never.
-      expect(
-        [...document.querySelectorAll(".tb-swim-declined")].map((g) =>
-          g.getAttribute("data-number"),
-        ),
-      ).toEqual(["6", "14"]);
-      const state = document.querySelectorAll<HTMLSelectElement>(".tb-bh-select")[2]!;
-      expect([...state.options].map((o) => o.textContent)).toContain("Declined");
-      state.value = "declined";
-      state.dispatchEvent(new Event("change"));
-      expect([...document.querySelectorAll(".tb-bh-summary")].map((n) => n.textContent)).toEqual([
-        "Reword the opening",
-        "Make it weirder",
-      ]);
-      const [first, second] = [...document.querySelectorAll(".tb-bh-item")];
-      expect(first!.querySelector(".tb-bh-state")!.textContent).toBe("Declined");
-      expect(first!.querySelector(".tb-dc-who")!.textContent).toMatch(
-        /^Proposed by Dee on .+\. Declined by Alec Gordon on .+\.$/,
-      );
-      expect(first!.querySelector(".tb-dc-reason")!.textContent).toBe(
-        "Why it was declined: We keep the original wording.",
-      );
-      expect(first!.querySelector(".tb-dc-ctext")!.textContent).toBe("Maybe in 2027.");
-      expect(second!.querySelector(".tb-dc-reason")!.textContent).toBe(
-        "Why it was declined: No reason was recorded.",
-      );
-      expect(second!.querySelector("button")).toBeNull(); // a suggestion has no change to show
-      [...first!.querySelectorAll("button")].find((b) => b.textContent === "Show changes")!.click();
-      await new Promise((r) => setTimeout(r, 0));
-      await new Promise((r) => setTimeout(r, 0));
-      expect(new URL(urls.at(-1)!, "https://x").searchParams.get("change")).toBe("14");
-      expect(first!.querySelector(".tb-rd del")!.textContent).toContain("Old");
-      expect(first!.querySelector(".tb-rd ins")!.textContent).toContain("New");
-    } finally {
-      globalThis.fetch = real;
-    }
+      readDeclined([{ ...BUILT.declined[0] }, { ...BUILT.declined[0], url: "javascript:x" }, null]),
+    ).toHaveLength(1);
   });
 });
 
 describe("follow links (8a)", () => {
-  it("an item's GitHub URL becomes its entry on the book's /history", () => {
-    const o = "https://book.example";
-    expect(followUrl("https://github.com/o/r/issues/12", o)).toBe(
-      "https://book.example/history#issue-12",
+  it("an item's GitHub URL becomes its entry on the book's /history, as every link already sent has it", () => {
+    expect(followUrl("https://github.com/o/b/issues/12", "https://b.example")).toBe(
+      "https://b.example/history#issue-12",
     );
-    expect(followUrl("https://github.com/o/r/pull/7", o)).toBe("https://book.example/history#pr-7");
-    // The honeypot's answer (no number), and anything else: no link.
-    expect(followUrl("https://github.com/o/r/issues", o)).toBeNull();
-    expect(followUrl("https://evil.example/o/r/issues/1", o)).toBeNull();
-    expect(followUrl(undefined, o)).toBeNull();
+    expect(followUrl("https://github.com/o/b/pull/7", "https://b.example")).toBe(
+      "https://b.example/history#pr-7",
+    );
+    expect(followUrl("https://evil.example/o/b/pull/7", "https://b.example")).toBeNull();
+    expect(followUrl(undefined, "https://b.example")).toBeNull();
   });
+
   it("anchors: a proposal is pr-<n>, a note or suggestion issue-<n>", () => {
     expect(anchorOf("edit", 3)).toBe("pr-3");
     expect(anchorOf("note", 3)).toBe("issue-3");
     expect(anchorOf("suggestion", 3)).toBe("issue-3");
   });
-  it("an item the build hasn't drawn: proposed while open, being edited once accepted, else declined", () => {
-    const base = {
-      number: 1,
-      kind: "note" as const,
-      url: "u",
-      summary: "s",
-      created: "2026-10-14",
-    };
-    expect(itemState({ ...base, state: "open" })).toBe("proposed");
-    expect(itemState({ ...base, state: "open", accepted: true })).toBe("drafts");
-    expect(itemState({ ...base, state: "closed", reason: "completed" })).toBe("drafts");
-    expect(itemState({ ...base, kind: "edit", state: "closed", merged: true })).toBe("drafts");
-    expect(itemState({ ...base, state: "closed", reason: "not_planned" })).toBe("declined");
-    expect(itemState({ ...base, kind: "edit", state: "closed", merged: false })).toBe("declined");
+
+  it("an item the build hasn't drawn: a suggestion while open, waiting once accepted, else declined", () => {
+    const it0 = { number: 1, kind: "edit", url: "", summary: "", created: "2026-10-01" } as const;
+    expect(itemState({ ...it0, state: "open" })).toBe("suggestions");
+    expect(itemState({ ...it0, state: "open", accepted: true })).toBe("waiting");
+    expect(itemState({ ...it0, state: "closed", merged: true })).toBe("waiting");
+    expect(itemState({ ...it0, state: "closed", reason: "completed" })).toBe("waiting");
+    expect(itemState({ ...it0, state: "closed", reason: "not_planned" })).toBe("declined");
   });
 });
 
-describe("the follow link on /history (8a)", () => {
-  const built: BookHistory = {
-    version: 1,
-    releases: [],
-    declined: [],
-    pages: [
-      {
-        path: "/chapters/one",
-        source: "chapters/one.md",
-        title: "Chapter 1",
-        published: [
-          {
-            sha: "p1",
-            date: "2026-10-14",
-            who: "Dee",
-            role: "contributor",
-            summary: "missing word",
-            pr: 75,
-          },
-          { sha: "p0", date: "2026-10-01", who: "", role: null, summary: "Housekeeping" },
-        ],
-        drafts: [],
-        releases: {},
-      },
-    ],
-  };
-  const declinedNow = {
-    kind: "note",
-    number: 81,
-    url: "https://github.com/o/b/issues/81",
-    date: "2026-10-14",
-    proposed: "2026-10-14",
-    summary: "Needs a source",
-    who: { name: "Reader R" },
-    files: ["chapters/one.md"],
-    reason: "We cite it in chapter 2.",
-    decliner: "Alec Gordon",
-    comments: [],
-  };
-  const mount = async (
-    hash: string,
-    api: { items?: OpenItem[]; declined?: unknown[] },
-    item?: unknown,
-  ) => {
-    document.body.innerHTML = `<div data-tb-book-history></div>`;
-    window.history.replaceState(null, "", `/history${hash}`);
-    const asked: string[] = [];
-    const real = globalThis.fetch;
-    globalThis.fetch = (async (url: string) => {
-      asked.push(String(url));
-      const body = String(url).includes("mode=item")
-        ? item
-        : String(url).includes("/api/history")
-          ? { items: [], declined: [], ...api }
-          : built;
-      return new Response(JSON.stringify(body ?? {}), { status: body ? 200 : 404 });
-    }) as typeof fetch;
-    try {
-      await mountBookHistory(
-        document.querySelector("[data-tb-book-history]")!,
-        "/.well-known/history.json",
-        "/api/page-revision?book=b",
-      );
-      await new Promise((r) => setTimeout(r, 0));
-    } finally {
-      globalThis.fetch = real;
-    }
-    return asked;
-  };
-  const entry = (id: string) => document.getElementById(id);
+/** The built /history page, with the script on it, the function answering as given. */
+const mount = async (
+  url: string,
+  api: { items?: OpenItem[]; declined?: unknown[] } = {},
+  item?: unknown,
+) => {
+  document.body.innerHTML = `<article>${PAGE}</article>`;
+  window.history.replaceState(null, "", url);
+  const asked: string[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (u: string) => {
+    asked.push(String(u));
+    const body = String(u).includes("mode=item")
+      ? item
+      : String(u).includes("/api/history")
+        ? { items: [], ...api }
+        : BUILT;
+    return new Response(JSON.stringify(body ?? {}), { status: body ? 200 : 404 });
+  }) as typeof fetch;
+  try {
+    await mountBookHistory(
+      document.querySelector<HTMLElement>("[data-tb-book-history]")!,
+      "/.well-known/history.json",
+      "/api/page-revision?book=b",
+    );
+    await new Promise((r) => setTimeout(r, 0));
+  } finally {
+    globalThis.fetch = real;
+  }
+  return asked;
+};
+const shown = () =>
+  [...document.querySelectorAll<HTMLElement>(".tb-vrow")]
+    .filter((r) => !r.hidden && !r.closest("[hidden]"))
+    .map((r) => r.querySelector(".tb-vrow-sum")?.textContent);
+const el = (id: string) => document.getElementById(id);
 
-  it("a new suggestion resolves before the next build: drawn from the function's open list", async () => {
-    const asked = await mount("#issue-80", {
+describe("the book's /history page", () => {
+  it("reads its filters from the address, and they combine", () => {
+    expect(readFilters("?page=chapters-one&person=ann-author&minor=1&state=<x>")).toEqual({
+      page: "chapters-one",
+      person: "ann-author",
+      minor: true,
+    });
+    expect(passes({ page: "a", person: "b" }, { page: "a", person: "x b" })).toBe(true);
+    expect(passes({ page: "a", state: "declined" }, { page: "a", state: "published" })).toBe(false);
+  });
+
+  it("everything, newest first, minor changes hidden until asked for", async () => {
+    await mount("/history");
+    expect(shown()).toEqual([
+      "A reader's suggestion, accepted",
+      "missing word",
+      "Needs a source",
+      "New section",
+      "First draft",
+    ]);
+    // The minor version is there, behind the checkbox.
+    const minor = document.querySelector<HTMLElement>(".tb-vrow[data-minor]")!;
+    expect(minor.hidden).toBe(true);
+    const box = document.querySelector<HTMLInputElement>("#tb-rc-minor")!;
+    box.checked = true;
+    box.dispatchEvent(new Event("change"));
+    expect(minor.hidden).toBe(false);
+    expect(location.search).toBe("?minor=1");
+    // A row: page, people with roles, summary, words, Changes on the page itself.
+    const row = el("pr-75")!.closest(".tb-vrow")!;
+    expect(row.querySelector(".tb-vrow-page")!.getAttribute("href")).toBe("/chapters/one");
+    expect(row.querySelector(".tb-vrow-people")!.textContent).toBe(
+      "Dee Contributor, Ann Author Author",
+    );
+    expect(row.querySelector(".tb-words")!.textContent).toBe("+3 / −1 words");
+    expect(row.querySelector(".tb-vrow-act a")!.getAttribute("href")).toBe(
+      "/chapters/one?changes=2026-10-14",
+    );
+    expect(row.querySelector(".tb-vrow-more summary")!.textContent).toBe("+1 more");
+    expect(document.querySelector(".tb-rc-release")!.textContent).toContain(
+      "2026 edition · 1 September 2026",
+    );
+  });
+
+  it("page, person, state and month filters: from the address, combined, cleared", async () => {
+    await mount("/history?page=chapters-one&person=ann-author");
+    expect(shown()).toEqual(["missing word", "First draft"]);
+    const active = document.querySelector(".tb-rc-active")!;
+    expect(active.textContent).toMatch(
+      /^Showing only: Chapter 1 × · Ann Author × · Show everything$/,
+    );
+    // A month on the activity bar adds to what is on, and the address keeps it.
+    document
+      .querySelector<HTMLAnchorElement>('.tb-activity-month[href^="?month=2026-08"]')!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    expect(new URLSearchParams(location.search).get("month")).toBe("2026-08");
+    expect(location.hash).toBe("");
+    expect(shown()).toEqual(["First draft"]);
+    expect(el("m-2026-10")!.hidden).toBe(true);
+    // Show everything.
+    [...active.querySelectorAll("a")].at(-1)!.click();
+    expect(location.search).toBe("");
+    expect(shown()).toHaveLength(5);
+
+    await mount("/history?state=declined");
+    expect(shown()).toEqual(["Needs a source"]);
+    await mount("/history?state=waiting");
+    expect(shown()).toEqual(["A reader's suggestion, accepted"]);
+  });
+
+  it("adds open suggestions and what was declined since the build; a declined edit can show its change", async () => {
+    await mount("/history?state=suggestions", {
       items: [
         {
-          kind: "note",
-          number: 80,
-          url: "https://github.com/o/b/issues/80",
-          date: "2026-10-14",
-          summary: "Typo here",
-          who: { name: "Reader R" },
+          kind: "suggestion",
+          number: 90,
+          url: "https://github.com/o/b/issues/90",
+          date: "2026-10-16",
+          summary: "Explain the term",
+          who: { name: "Reader Q" },
+          files: ["chapters/two.md"],
+        },
+      ],
+      declined: [
+        {
+          ...BUILT.declined[0],
+          comments: [
+            ...BUILT.declined[0].comments,
+            { id: 2, member: "m-2", name: "Ed", date: "2026-10-14", text: "Fine by me." },
+          ],
+        },
+        {
+          kind: "edit",
+          number: 93,
+          url: "https://github.com/o/b/pull/93",
+          date: "2026-10-16",
+          proposed: "2026-10-15",
+          summary: "Shorter intro",
+          who: { name: "Reader S" },
           files: ["chapters/one.md"],
+          reason: null,
+          decliner: "Alec Gordon",
+          comments: [],
         },
       ],
     });
-    expect(entry("issue-80")!.querySelector(".tb-bh-state")!.textContent).toBe("Proposed");
-    expect(entry("issue-80")!.querySelector(".tb-bh-summary")!.textContent).toBe("Typo here");
-    expect(document.activeElement).toBe(entry("issue-80"));
-    expect(asked.some((u) => u.includes("mode=item"))).toBe(false);
-  });
-
-  it("after declining, the same link shows the decision and the reason", async () => {
-    await mount("#issue-81", { declined: [declinedNow] });
-    const li = entry("issue-81")!;
-    expect(li.querySelector(".tb-bh-state")!.textContent).toBe("Declined");
-    expect(li.querySelector(".tb-dc-who")!.textContent).toMatch(/Declined by Alec Gordon/);
-    expect(li.querySelector(".tb-dc-reason")!.textContent).toBe(
-      "Why it was declined: We cite it in chapter 2.",
+    expect(shown()).toEqual(["Explain the term"]);
+    const q = el("issue-90")!;
+    expect(q.closest(".tb-rc-day")!.querySelector("h3")!.textContent).toBe("16 October 2026");
+    expect(q.querySelector(".tb-vrow-page")!.textContent).toBe("Chapter 2");
+    // The Person filter knows the new name.
+    expect(document.querySelector('.tb-rc-f a[href^="?person=reader-q#"]')).not.toBeNull();
+    expect(el("issue-81")!.textContent).toContain("Fine by me.");
+    expect([...el("pr-93")!.querySelectorAll("button")].map((b) => b.textContent)).toContain(
+      "Show changes",
     );
+    expect(el("pr-93")!.textContent).toContain("No reason was recorded.");
+  });
+});
+
+describe("the follow link on /history (8a): every link already sent lands on its item", () => {
+  const hit = (id: string) => {
+    const t = el(id)!;
+    expect(t.classList.contains("tb-follow-hit")).toBe(true);
+    expect(t.closest("[hidden]")).toBeNull();
+    expect(document.activeElement).toBe(t);
+    return t;
+  };
+
+  it("folded into a published version: the version's changes open on it", async () => {
+    await mount("/history#pr-75");
+    const t = hit("pr-75");
+    expect(t.closest("details")!.open).toBe(true);
+    expect(t.textContent).toContain("missing word");
   });
 
-  it("accepted and published: Published, linking to the live page; nobody named for housekeeping", async () => {
-    await mount("#pr-75", {});
-    const li = entry("pr-75")!;
-    expect(li.querySelector(".tb-bh-state")!.textContent).toBe("Published");
-    expect(li.querySelector<HTMLAnchorElement>(".tb-bh-page a")!.getAttribute("href")).toBe(
-      "/chapters/one",
-    );
-    const meta = [...document.querySelectorAll(".tb-bh-meta")].map((m) => m.textContent);
-    expect(meta.some((t) => /· $|the platform/.test(t ?? ""))).toBe(false);
-    const people = [
-      ...document.querySelectorAll<HTMLSelectElement>(".tb-bh-select")[1]!.options,
-    ].map((o) => o.value);
-    expect(people).toEqual(["", "Dee"]);
+  it("whatever filters the address had, and on /history/ or /history.html", async () => {
+    await mount("/history/?state=declined#pr-75");
+    hit("pr-75");
+    expect(location.search).toBe("");
+    await mount("/history.html#issue-81");
+    hit("issue-81");
   });
 
-  it("accepted since the build: asked for on its own, shown as being edited", async () => {
+  it("accepted and waiting, declined, or still open", async () => {
+    await mount("/history#issue-77");
+    expect(hit("issue-77").dataset.state).toBe("waiting");
+    await mount("/history#issue-81");
+    expect(hit("issue-81").textContent).toContain("We cite it in chapter 2.");
+    await mount("/history#issue-90", {
+      items: [
+        {
+          kind: "note",
+          number: 90,
+          url: "https://github.com/o/b/issues/90",
+          date: "2026-10-16",
+          summary: "Needs a date",
+          who: { name: "Reader Q" },
+          paragraph: 2,
+        },
+      ],
+    });
+    expect(hit("issue-90").dataset.state).toBe("suggestions");
+  });
+
+  it("one the build hasn't drawn yet: asked for on its own, said as it is now", async () => {
     const asked = await mount(
-      "#pr-90",
+      "/history#pr-91",
       {},
       {
-        number: 90,
+        number: 91,
         kind: "edit",
-        url: "https://github.com/o/b/pull/90",
-        summary: "Better word",
+        url: "https://github.com/o/b/pull/91",
+        summary: "A better word",
         state: "closed",
-        created: "2026-10-14T09:00:00Z",
-        closed: "2026-10-14T10:00:00Z",
         merged: true,
-        reason: null,
-        accepted: false,
-        who: { name: "Reader R" },
+        created: "2026-10-15T09:00:00Z",
+        closed: "2026-10-16T09:00:00Z",
+        who: { name: "Reader T" },
         files: ["chapters/one.md"],
       },
     );
-    expect(
-      new URL(asked.find((u) => u.includes("mode=item"))!, "https://x").searchParams.get("number"),
-    ).toBe("90");
-    const li = entry("pr-90")!;
-    expect(li.querySelector(".tb-bh-state")!.textContent).toBe("Being edited");
-    expect(li.querySelector(".tb-bh-note")!.textContent).toMatch(
-      /Published once the book is next published/,
+    expect(asked.some((u) => u.includes("mode=item") && u.includes("number=91"))).toBe(true);
+    const t = hit("pr-91");
+    expect(t.dataset.state).toBe("waiting");
+    expect(t.textContent).toContain(
+      "The authors accepted this. It shows as published once the book is next published.",
     );
+
+    await mount(
+      "/history#issue-92",
+      {},
+      {
+        number: 92,
+        kind: "suggestion",
+        url: "https://github.com/o/b/issues/92",
+        summary: "Spelling",
+        state: "closed",
+        reason: "not_planned",
+        created: "2026-10-15T09:00:00Z",
+        closed: "2026-10-16T09:00:00Z",
+        who: null,
+      },
+    );
+    expect(hit("issue-92").textContent).toContain("The authors declined this.");
+  });
+
+  it("an answer for some other item is never drawn", async () => {
+    await mount(
+      "/history#issue-94",
+      {},
+      {
+        number: 5,
+        kind: "suggestion",
+        url: "x",
+        summary: "s",
+        state: "open",
+        created: "2026-10-01",
+      },
+    );
+    expect(el("issue-94")).toBeNull();
   });
 });

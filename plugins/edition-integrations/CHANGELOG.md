@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- No Hypothes.is client on an old version of a page (`?version=<id>`, 18 Dec 2026):
+  margin comments belong to the current text.
+
+### Changed
+
 - Reader settings, applied in <head> before first paint (`readerPrefs`,
   `window.tbPrefs`): theme Auto/Light/Dark on Quartz's `theme` key, text size
   Small/Standard/Large (the chapter only), width Standard/Wide, paragraph numbers

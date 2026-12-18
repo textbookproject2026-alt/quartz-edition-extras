@@ -1,16 +1,16 @@
 /**
- * The version history as readers see it (batch 2a, Part B): three states, not a
- * branch graph. Published (on the live branch), Being edited (accepted, on drafts,
- * not yet published) and Proposed (open proposals and notes, waiting for the
- * authors), with the book's releases as milestones. The data is quartz-book's
- * /.well-known/history.json (built with the site) and the function's /api/history
- * (what is proposed, asked for when the panel opens). Pure helpers; history.ts
- * (a page's panel) and book-history.ts (the book's /history page) draw them.
+ * The version history as readers see it (history redesign, 18 Dec 2026): a page's
+ * versions are its publishes, newest first, each with the changes folded into it,
+ * who made them and its size in words; what the authors accepted waits for the next
+ * publish; readers' open suggestions and what was declined come from the function.
+ * The data is quartz-book's /.well-known/history.json (version 2, built with the
+ * site) and the function's /api/history. Pure helpers; history.ts (Page history),
+ * version.ts (Read) and book-history.ts (/history) draw them.
  */
 import type { Role } from "./roles";
 
-export interface Entry {
-  sha: string;
+/** One change folded into a version, or waiting for the next publish. */
+export interface Change {
   date: string;
   who: string;
   role: Role | null;
@@ -18,26 +18,44 @@ export interface Entry {
   pr?: number;
   /** An accepted reader suggestion's issue (its #issue-<n> anchor). */
   issue?: number;
-  /** The page's path in that commit, where it has moved since. */
+  /** Only for "a reader" changes: the commit whose name the function can find. */
+  sha?: string;
+}
+/** One published version of a page: one publish that changed its text. */
+export interface Version {
+  /** "2026-04-12", "2026-04-12-2" for a second publish that day: ?version=<id>. */
+  id: string;
+  sha: string;
+  date: string;
+  /** The version before it (absent for the first). */
+  base?: string;
+  /** The page's path in this version, where it has moved since. */
   path?: string;
+  /** The page's path in the version before, where that differs. */
+  basePath?: string;
+  added: number;
+  removed: number;
+  /** Only formatting, details or spacing changed: no word did. */
+  minor?: boolean;
+  changes: Change[];
 }
 export interface PageHistory {
   path: string;
   source: string;
   title: string;
-  published: Entry[];
-  drafts: Entry[];
-  releases: Record<string, string | null>;
+  /** Newest first. */
+  versions: Version[];
+  /** Accepted, not yet published: newest first. */
+  waiting: Change[];
 }
 export interface Release {
   tag: string;
   date: string;
 }
 export interface BookHistory {
-  version: number;
+  version: 2;
   releases: Release[];
   pages: PageHistory[];
-  /** Since batch 2c; absent in a build before it. */
   declined?: DeclinedItem[];
 }
 export interface OpenItem {
@@ -92,10 +110,10 @@ export const readDeclined = (data: unknown): DeclinedItem[] =>
       Array.isArray(d.comments),
   );
 
-/** The book's history file, or null when it isn't one (an edition, a site built before it). */
+/** The book's history file, or null when it isn't one (an edition, a site built before version 2). */
 export const readBookHistory = (data: unknown): BookHistory | null => {
   const d = data as BookHistory | null;
-  return d && d.version === 1 && Array.isArray(d.pages) && Array.isArray(d.releases) ? d : null;
+  return d && d.version === 2 && Array.isArray(d.pages) && Array.isArray(d.releases) ? d : null;
 };
 
 /** "2026 edition" for a year's tag (v2026), else "Release 0.1". */
@@ -122,8 +140,15 @@ export const historyApi = (
   }
 };
 
+/** /api/page-revision with these parameters added to the configured endpoint (which carries ?book=). */
+export const revisionUrl = (endpoint: string, params: Record<string, string>): string => {
+  const url = new URL(endpoint, location.href);
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+  return url.toString();
+};
+
 /** The role of the person behind an open item: theirs in the page's history if they have one there, else contributor. */
-export const openRole = (item: OpenItem, known: Entry[]): Role => {
+export const openRole = (item: { who: OpenItem["who"] }, known: Change[]): Role => {
   const names = [item.who?.github, item.who?.name].filter(Boolean).map((n) => n!.toLowerCase());
   const seen = known.find(
     (e) => e.role && e.role !== "contributor" && names.includes(e.who.toLowerCase()),
@@ -132,7 +157,7 @@ export const openRole = (item: OpenItem, known: Entry[]): Role => {
 };
 
 /** What a proposal or note is, in words: "Proposed edit", "Note on ¶4", "Suggestion". */
-export const openKind = (item: OpenItem): string =>
+export const openKind = (item: { kind: OpenItem["kind"]; paragraph?: number }): string =>
   item.kind === "edit"
     ? "Proposed edit"
     : item.kind === "note"
@@ -141,67 +166,56 @@ export const openKind = (item: OpenItem): string =>
         : "Note"
       : "Suggestion";
 
-export type Row = { release: Release } | { entry: Entry };
-
-/**
- * The published versions, newest first, with each release as a milestone where it
- * falls: after (above) the changes made since it, before the ones it contains.
- */
-export const withReleases = (published: Entry[], releases: Release[]): Row[] => {
-  const rows: Row[] = [];
-  const pending = [...releases].sort((a, b) => b.date.localeCompare(a.date));
-  for (const entry of published) {
-    while (pending.length && pending[0]!.date >= entry.date)
-      rows.push({ release: pending.shift()! });
-    rows.push({ entry });
-  }
-  for (const release of pending) rows.push({ release });
-  return rows;
+/** The people behind changes, each once, in order. */
+export const peopleOf = (changes: Change[]): { who: string; role: Role | null }[] => {
+  const seen = new Map<string, { who: string; role: Role | null }>();
+  for (const c of changes)
+    if (c.who && !seen.has(c.who.toLowerCase()))
+      seen.set(c.who.toLowerCase(), { who: c.who, role: c.role });
+  return [...seen.values()];
 };
 
-/** The entries of the whole book, newest first, each with its page: the /history timeline. */
-export interface BookRow extends Entry {
-  state: "published" | "drafts";
-  page: PageHistory;
-}
-export const bookRows = (h: BookHistory): BookRow[] =>
-  h.pages
-    .flatMap((page) => [
-      ...page.drafts.map((e) => ({ ...e, state: "drafts" as const, page })),
-      ...page.published.map((e) => ({ ...e, state: "published" as const, page })),
-    ])
-    .sort(
-      (a, b) =>
-        b.date.localeCompare(a.date) ||
-        a.page.title.localeCompare(b.page.title) ||
-        a.sha.localeCompare(b.sha),
-    );
+/** A version's first line: its first change's summary, else what it was. */
+export const summaryOf = (v: Version): string =>
+  v.changes[0]?.summary ?? (v.base ? "Text changed" : "First published");
 
-/** Filters for the /history timeline: "" means any. */
-export interface Filter {
-  page: string;
-  person: string;
-  state: "" | "proposed" | "drafts" | "published" | "declined";
-}
-export const matchesFilter = (
-  f: Filter,
-  row: { page?: string; who: string; state: string },
-): boolean =>
-  (!f.page || row.page === f.page) &&
-  (!f.person || row.who.toLowerCase() === f.person.toLowerCase()) &&
-  (!f.state || row.state === f.state);
+/** Where an old version of the page is read: this page's address with ?version=<id>. */
+export const versionHref = (id: string): string => `?version=${encodeURIComponent(id)}`;
+
+/** The page's path a version was read at (it may have moved since). */
+export const pathOf = (page: PageHistory, v: Version): string => v.path ?? page.source;
 
 /** A history entry's stable anchor: "pr-<n>" for a proposal (pull request), "issue-<n>" for a note or suggestion. */
-export const anchorOf = (kind: "edit" | "note" | "suggestion" | "pr" | "issue", n: number): string =>
-  `${kind === "edit" || kind === "pr" ? "pr" : "issue"}-${n}`;
+export const anchorOf = (
+  kind: "edit" | "note" | "suggestion" | "pr" | "issue",
+  n: number,
+): string => `${kind === "edit" || kind === "pr" ? "pr" : "issue"}-${n}`;
+
+/** A change's anchor, from the pull request or issue it came through: "" for neither. */
+export const changeAnchor = (c: Change): string =>
+  c.pr ? anchorOf("pr", c.pr) : c.issue ? anchorOf("issue", c.issue) : "";
+
+/** A change's discussion on GitHub (its pull request or issue), from the book's repo; "" for neither. */
+export const discussionUrl = (c: Change, repo: string): string =>
+  !repo
+    ? ""
+    : c.pr
+      ? `https://github.com/${repo}/pull/${c.pr}`
+      : c.issue
+        ? `https://github.com/${repo}/issues/${c.issue}`
+        : "";
 
 /**
  * The follow link a reader is given after sending (8a): the item's entry on the
  * book's /history page, from its GitHub URL ("…/issues/12" -> "/history#issue-12",
- * "…/pull/7" -> "/history#pr-7"). null for anything else.
+ * "…/pull/7" -> "/history#pr-7"). null for anything else. Links already sent have
+ * this shape, so it never changes.
  */
 export const followUrl = (githubUrl: unknown, origin: string): string | null => {
-  const m = typeof githubUrl === "string" ? /^https:\/\/github\.com\/[^/]+\/[^/]+\/(issues|pull)\/(\d+)$/.exec(githubUrl) : null;
+  const m =
+    typeof githubUrl === "string"
+      ? /^https:\/\/github\.com\/[^/]+\/[^/]+\/(issues|pull)\/(\d+)$/.exec(githubUrl)
+      : null;
   return m ? `${origin}/history#${anchorOf(m[1] === "pull" ? "pr" : "issue", Number(m[2]))}` : null;
 };
 
@@ -221,12 +235,21 @@ export interface ItemState {
   files?: string[];
 }
 
-/** Which of the four states an item is in from mode=item: accepted ones are being edited until the next build. */
-export const itemState = (it: ItemState): "proposed" | "drafts" | "declined" =>
+/** The /history states, as its State filter says them. */
+export const STATE_LABELS = {
+  published: "Published",
+  waiting: "Waiting to be published",
+  suggestions: "Suggestions",
+  declined: "Declined",
+} as const;
+export type State = keyof typeof STATE_LABELS;
+
+/** Which state an item is in from mode=item: accepted ones wait until the next build shows them published. */
+export const itemState = (it: ItemState): "suggestions" | "waiting" | "declined" =>
   it.state === "open"
     ? it.accepted
-      ? "drafts"
-      : "proposed"
+      ? "waiting"
+      : "suggestions"
     : it.merged || it.reason === "completed"
-      ? "drafts"
+      ? "waiting"
       : "declined";

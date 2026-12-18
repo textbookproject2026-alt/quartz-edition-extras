@@ -45,6 +45,7 @@ import {
 } from "./editor";
 import { closeIfOpen as closeHistoryIfOpen, openHistory } from "./history";
 import { mountBookHistory } from "./book-history";
+import { leaveVersion, mountVersion, versionParam } from "./version";
 import { sendWrite, WAIT_MESSAGE } from "./write";
 import { followUrl } from "./timeline";
 import {
@@ -859,14 +860,21 @@ const selectedAbout = (): About | undefined => {
   const anchor = anchorOf(sel.getRangeAt(0));
   if (!anchor) return undefined;
   const p = paraOf(sel.getRangeAt(0).startContainer)!;
-  return { paragraph: anchor.start, quote: quoteOf(p), page: pagePath(), text: anchor.exact, anchor };
+  return {
+    paragraph: anchor.start,
+    quote: quoteOf(p),
+    page: pagePath(),
+    text: anchor.exact,
+    anchor,
+  };
 };
 
 const pagePath = () => location.pathname.replace(/\.html$/, "").replace(/\/index$/, "/");
 const paraOf = (n: Node): HTMLElement | null | undefined =>
   (n instanceof Element ? n : n.parentElement)?.closest<HTMLElement>("article [data-pnum]");
 const flat = (s: string) => s.replace(/\s+/g, " ");
-const builtFrom = () => document.querySelector<HTMLElement>("[data-source-commit]")?.dataset.sourceCommit ?? "";
+const builtFrom = () =>
+  document.querySelector<HTMLElement>("[data-source-commit]")?.dataset.sourceCommit ?? "";
 
 /** The anchor of a selection inside the book's numbered paragraphs, else undefined. */
 const anchorOf = (r: Range): Anchor | undefined => {
@@ -895,7 +903,15 @@ const anchorOf = (r: Range): Anchor | undefined => {
 /** A whole paragraph as an anchor (the ¶ margin's note). */
 const paragraphAnchor = (p: HTMLElement): Anchor => {
   const n = Number(p.dataset.pnum);
-  return { start: n, end: n, exact: textOf(p), prefix: "", suffix: "", text: textOf(p), commit: builtFrom() };
+  return {
+    start: n,
+    end: n,
+    exact: textOf(p),
+    prefix: "",
+    suffix: "",
+    text: textOf(p),
+    commit: builtFrom(),
+  };
 };
 
 /**
@@ -934,19 +950,25 @@ const armSelectionComment = (open: (about: About, trigger: HTMLElement) => void)
   document.addEventListener("selectionchange", () => {
     clearTimeout(timer);
     const touch = window.matchMedia?.("(pointer: coarse)").matches;
-    timer = window.setTimeout(() => {
-      const next = selectedAbout();
-      if (!next) return hide();
-      const rects = window.getSelection()!.getRangeAt(0).getClientRects();
-      const last = rects[rects.length - 1];
-      if (!last) return hide();
-      about = next;
-      btn.hidden = false;
-      const width = btn.offsetWidth || 130;
-      const left = Math.max(8, Math.min(last.right - width / 2, document.documentElement.clientWidth - width - 8));
-      btn.style.left = `${left + window.scrollX}px`;
-      btn.style.top = `${last.bottom + window.scrollY + (touch ? 28 : 8)}px`;
-    }, touch ? 700 : 250);
+    timer = window.setTimeout(
+      () => {
+        const next = selectedAbout();
+        if (!next) return hide();
+        const rects = window.getSelection()!.getRangeAt(0).getClientRects();
+        const last = rects[rects.length - 1];
+        if (!last) return hide();
+        about = next;
+        btn.hidden = false;
+        const width = btn.offsetWidth || 130;
+        const left = Math.max(
+          8,
+          Math.min(last.right - width / 2, document.documentElement.clientWidth - width - 8),
+        );
+        btn.style.left = `${left + window.scrollX}px`;
+        btn.style.top = `${last.bottom + window.scrollY + (touch ? 28 : 8)}px`;
+      },
+      touch ? 700 : 250,
+    );
   });
 };
 
@@ -1879,22 +1901,42 @@ const armEditor = (
   };
 };
 
-/** The History panel on the Page history item, when the builder gave it an endpoint. */
+/**
+ * Page history on the Page history item, when the builder gave it an endpoint; and
+ * what the address asks for: ?version=<id> reads an old version in the page's own
+ * layout (version.ts), ?changes=<id> or ?compare=<a>..<b> opens Page history on that diff.
+ */
 const armHistory = (link: HTMLAnchorElement, endpoint: string, back: HTMLElement) => {
+  const options = (start?: Parameters<typeof openHistory>[0]["start"]) => ({
+    endpoint,
+    bookHistoryUrl: link.dataset.bookHistory,
+    path: link.dataset.path ?? "",
+    title: (document.querySelector("h1.article-title")?.textContent ?? "").trim(),
+    githubHref: link.href,
+    trigger: back,
+    track,
+    start,
+  });
   link.addEventListener("click", (e) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    openHistory({
+    openHistory(options());
+  });
+  if (!link.dataset.bookHistory) return leaveVersion();
+  const q = new URLSearchParams(location.search);
+  const compare = q.get("compare")?.split("..");
+  if (versionParam(location.search))
+    void mountVersion({
       endpoint,
-      listUrl: link.dataset.history ?? "",
       bookHistoryUrl: link.dataset.bookHistory,
       path: link.dataset.path ?? "",
-      title: (document.querySelector("h1.article-title")?.textContent ?? "").trim(),
-      githubHref: link.href,
-      trigger: back,
       track,
     });
-  });
+  else {
+    leaveVersion();
+    if (q.get("changes")) openHistory(options({ changes: q.get("changes")! }));
+    else if (compare?.length === 2) openHistory(options({ compare: [compare[0]!, compare[1]!] }));
+  }
 };
 
 /**
@@ -2206,7 +2248,11 @@ const armHeader = (header: HTMLElement) => {
     const meta = document.querySelector(".page-header h1.article-title");
     if ($("[data-tb-cite]") && meta && !document.querySelector(".tb-cite-page")) {
       const at = meta.parentElement!.querySelector(".content-meta") ?? meta;
-      const btn = el("button", { type: "button", class: "tb-btn tb-cite-page", text: "Cite this page" });
+      const btn = el("button", {
+        type: "button",
+        class: "tb-btn tb-cite-page",
+        text: "Cite this page",
+      });
       btn.addEventListener("click", () => cite(header, btn, true));
       at.after(btn);
     }

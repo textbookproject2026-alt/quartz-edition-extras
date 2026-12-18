@@ -65,10 +65,11 @@ export interface Options {
   privacyUrl: string;
   /**
    * The platform's Plausible dashboard (its shared link, or the public dashboard),
-   * with `statsHost` the hostname this site is counted under. Both set: ⋯ gets
-   * "Page statistics" (filtered to the page) and, on the front page, "Book
-   * statistics" (filtered to the hostname). Either "": neither. The shared builder
-   * sets them for live books only, the ones Plausible counts.
+   * with `statsHost` the hostname this site is counted under. Both set: ⋯ gets "Book
+   * statistics", filtered to the hostname and, except on the front page, to this
+   * page, so it opens on the page and removing that filter shows the whole book.
+   * Either "": none. The shared builder sets them for live books only, the ones
+   * Plausible counts.
    */
   statsUrl: string;
   statsHost: string;
@@ -118,8 +119,6 @@ const defaultOptions: Options = {
   donateUrl: "",
 };
 
-/** Where the builder writes a page's revision list (quartz-book's HISTORY_DIR). */
-export const historyUrl = (slug: string): string => `/.well-known/history/${encodePath(slug)}.json`;
 /** The book's version history (quartz-book, batch 2a): the History panel's data where the build wrote it. */
 export const BOOK_HISTORY_URL = "/.well-known/history.json";
 
@@ -319,7 +318,6 @@ const EditOnGitHub: QuartzComponentConstructor<Partial<Options>> = (userOpts) =>
                   href: historyHref,
                   ...away,
                   "data-revision-endpoint": opts.revisionEndpoint,
-                  "data-history": historyUrl(slug),
                   ...(hasBookHistory ? { "data-book-history": BOOK_HISTORY_URL } : {}),
                   "data-path": path,
                 }
@@ -332,21 +330,20 @@ const EditOnGitHub: QuartzComponentConstructor<Partial<Options>> = (userOpts) =>
         ? item("a", { class: "tb-book-history", href: `${root}history` }, "Book history")
         : null,
       item("button", { "data-tb-backlinks": "" }, "What links here"),
+      // The book's statistics (the platform's public Plausible dashboard, filtered to this
+      // book), opening on this page: removing the page filter there shows the whole book.
       opts.statsUrl && opts.statsHost
         ? item(
             "a",
             {
-              class: "tb-stats-page",
-              href: statsHref(opts.statsUrl, opts.statsHost, pagePath(slug)),
+              class: "tb-stats-book",
+              href: statsHref(
+                opts.statsUrl,
+                opts.statsHost,
+                slug === "index" ? undefined : pagePath(slug),
+              ),
               ...away,
             },
-            "Page statistics ↗",
-          )
-        : null,
-      opts.statsUrl && opts.statsHost && slug === "index"
-        ? item(
-            "a",
-            { class: "tb-stats-book", href: statsHref(opts.statsUrl, opts.statsHost), ...away },
             "Book statistics ↗",
           )
         : null,
@@ -888,46 +885,94 @@ article td, article th { line-height: 1.45; vertical-align: top; }
   }
   .tb-table-scroll:focus-visible { outline: 2px solid var(--tb-accent, var(--secondary)); outline-offset: 2px; }
 }
-/* The book's /history page (quartz-book): the swimlane is a static SVG that
-   scales to the column; its lanes and dots take the book's palette. The script's
-   timeline below it is one column at any width. */
-/* Below ~560px the drawing would shrink its labels past reading: it keeps that width
-   and the figure (not the page) scrolls sideways. */
-.tb-swim { margin: 1rem 0 1.5rem; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.tb-swimlane { display: block; width: 100%; min-width: 560px; height: auto; font-family: var(--tb-font-ui, sans-serif); font-size: 12px; }
-.tb-swim-caption { position: sticky; left: 0; }
-.tb-swim-lane { fill: var(--tb-bg-soft, var(--lightgray)); stroke: var(--tb-bg, var(--light)); stroke-width: 2; }
-.tb-swim-name, .tb-swim-axis { fill: var(--tb-muted, var(--darkgray)); }
-.tb-swim-name { font-weight: 600; }
-.tb-swim-release { stroke: var(--tb-accent, var(--secondary)); stroke-width: 2; stroke-dasharray: 4 3; }
-.tb-swim-release-label { fill: var(--tb-accent, var(--secondary)); font-weight: 700; }
-.tb-swim-dot { fill: var(--tb-accent, var(--secondary)); fill-opacity: 0.75; stroke: var(--tb-bg, var(--light)); stroke-width: 1.5; cursor: pointer; }
-.tb-swim-dot[data-lane="0"] { fill: none; stroke: var(--tb-accent, var(--secondary)); stroke-width: 2; }
-.tb-swim-dot[data-lane="1"] { fill-opacity: 0.4; }
-.tb-swim-dot:focus-visible, .tb-swim-dot[aria-current] { stroke: var(--tb-ink, var(--dark)); stroke-width: 2.5; outline: none; }
-/* Declined (batch 2c): a ring with a cross, never filled, so it differs by shape as well as colour. */
-.tb-swim-dot.tb-swim-declined { fill: none; fill-opacity: 1; stroke: var(--tb-muted, var(--darkgray)); stroke-width: 1.75; }
-.tb-swim-dot.tb-swim-declined:focus-visible, .tb-swim-dot.tb-swim-declined[aria-current] { stroke: var(--tb-ink, var(--dark)); stroke-width: 2.5; }
-.tb-bh-declined { border-style: dotted; }
-.tb-swim-caption { min-height: 1.4em; margin: 0.4rem 0 0; font-family: var(--tb-font-ui, sans-serif); font-size: 0.85rem; color: var(--tb-muted, var(--darkgray)); overflow-wrap: anywhere; }
-.tb-bh-filters { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 0.5rem 0; font-family: var(--tb-font-ui, sans-serif); font-size: 0.9rem; }
-.tb-bh-filter { display: flex; flex-direction: column; gap: 0.2rem; min-width: 10rem; flex: 1 1 10rem; color: var(--tb-muted, var(--darkgray)); font-weight: 600; }
-.tb-bh-select { min-height: 2.25rem; max-width: 100%; padding: 0.2rem 0.4rem; border: 1px solid var(--tb-border, var(--lightgray)); border-radius: 6px;
-  background: var(--tb-bg, var(--light)); color: var(--tb-ink, var(--dark)); font: inherit; font-weight: 400; }
-.tb-bh-count { margin: 0.5rem 0; font-family: var(--tb-font-ui, sans-serif); font-size: 0.85rem; color: var(--tb-muted, var(--darkgray)); }
-.tb-bh-list { list-style: none; margin: 0; padding: 0; }
-.tb-bh-item { margin: 0; padding: 0.7rem 0; border-bottom: 1px solid var(--tb-border, var(--lightgray)); }
-.tb-bh-item p { margin: 0.1rem 0; overflow-wrap: anywhere; }
-.tb-bh-summary { font-weight: 600; }
-.tb-bh-page, .tb-bh-meta { font-family: var(--tb-font-ui, sans-serif); font-size: 0.85rem; color: var(--tb-muted, var(--darkgray)); }
-.tb-bh-state { display: inline-block; padding: 0 0.4rem; border: 1px solid var(--tb-border, var(--lightgray)); border-radius: 4px; font-size: 0.75rem;
-  font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; }
-.tb-bh-proposed { border-style: dashed; }
-.tb-bh-drafts { background: var(--tb-bg-soft, var(--lightgray)); }
-.tb-bh-published { border-color: var(--tb-accent, var(--secondary)); color: var(--tb-accent, var(--secondary)); }
-.tb-bh-item { scroll-margin-top: 5rem; }
-.tb-bh-item:target, .tb-bh-item:focus { outline: 2px solid var(--tb-accent, var(--secondary)); outline-offset: 4px; border-radius: 2px; }
-.tb-bh-note { font-family: var(--tb-font-ui, sans-serif); font-size: 0.85rem; }
+/* History (redesign, 18 Dec 2026): the book's /history page (quartz-book writes it)
+   and Page history's rows are one design. A row is one published version (or a
+   change waiting, a suggestion, a declined one): page, people, what they said,
+   +n / −n words, Changes. One column, wrapping at any width; nothing scrolls sideways. */
+.tb-activity-fig { margin: 1rem 0 1.25rem; }
+.tb-activity { display: block; width: 100%; max-width: 560px; height: auto; font-family: var(--tb-font-ui, sans-serif); font-size: 15px; }
+.tb-activity-base, .tb-activity-tick { stroke: var(--tb-border, var(--lightgray)); stroke-width: 1.5; }
+.tb-activity-year { fill: var(--tb-muted, var(--darkgray)); font-weight: 600; }
+.tb-activity-hit { fill: transparent; }
+.tb-activity-bar { fill: var(--tb-accent, var(--secondary)); }
+.tb-activity-month:hover .tb-activity-bar, .tb-activity-month:focus-visible .tb-activity-bar { fill: var(--tb-ink, var(--dark)); }
+.tb-activity-month:focus { outline: none; }
+.tb-activity-month:focus-visible .tb-activity-hit { fill: var(--tb-accent-wash, var(--highlight)); }
+.tb-activity-release { stroke: var(--tb-ink, var(--dark)); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.tb-activity-release-label { fill: var(--tb-ink, var(--dark)); font-size: 13px; font-weight: 700; }
+.tb-rc-filters { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem; margin: 0.5rem 0; font-family: var(--tb-font-ui, sans-serif); font-size: 0.9rem; }
+.tb-rc-f > summary { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 0.8rem; border: 1px solid var(--tb-border, var(--lightgray));
+  border-radius: 6px; font-weight: 600; cursor: pointer; list-style: none; }
+.tb-rc-f > summary::-webkit-details-marker { display: none; }
+.tb-rc-f > summary::after { content: "▾"; margin-left: 0.4rem; color: var(--tb-muted, var(--darkgray)); }
+.tb-rc-f[open] { flex-basis: 100%; }
+.tb-rc-f ul { list-style: none; margin: 0.3rem 0 0; padding: 0.25rem; max-height: 18rem; overflow-y: auto; border: 1px solid var(--tb-border, var(--lightgray)); border-radius: 8px; }
+.tb-rc-f li { margin: 0; }
+.tb-rc-f li a { display: flex; align-items: center; min-height: 2.75rem; padding: 0 0.5rem; border-radius: 4px; overflow-wrap: anywhere; }
+.tb-rc-minor { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2.75rem; color: var(--tb-muted, var(--darkgray)); }
+.tb-rc-minor input { width: 1.1rem; height: 1.1rem; margin: 0; }
+.tb-rc-on, .tb-rc-active { margin: 0.4rem 0; padding: 0.4rem 0.7rem; border-left: 4px solid var(--tb-accent, var(--secondary)); border-radius: 4px;
+  background: var(--tb-accent-wash, var(--highlight)); font-family: var(--tb-font-ui, sans-serif); font-size: 0.9rem; }
+.tb-rc-on { display: none; }
+.tb-rc-active[hidden] { display: none; }
+.tb-rc-off { display: inline-flex; align-items: center; justify-content: center; min-width: 1.75rem; min-height: 1.75rem; font-weight: 700; }
+/* No script: one filter at a time, by the fragment its link carries (the per-value
+   rules are in the page). With the script, the address's filters do it instead. */
+.tb-rc:not(.tb-rc-js) .tb-rc-on:target { display: block; }
+.tb-rc:not(.tb-rc-js):has(.tb-rc-month:target) .tb-rc-month:not(:target) { display: none; }
+.tb-rc:not(:has(#tb-rc-minor:checked)) .tb-vrow[data-minor] { display: none; }
+.tb-rc-month { margin: 0; }
+.tb-rc-month[hidden], .tb-rc-day[hidden], .tb-vrow[hidden] { display: none; }
+.tb-rc-mhead { margin: 1.5rem 0 0.25rem; font-size: 1.2rem; scroll-margin-top: 5rem; }
+.tb-rc-day h3 { margin: 1rem 0 0.2rem; font-family: var(--tb-font-ui, sans-serif); font-size: 0.9rem; font-weight: 700; color: var(--tb-muted, var(--darkgray)); }
+.tb-rc-day ol { list-style: none; margin: 0; padding: 0; }
+.tb-rc-release { list-style: none; margin: 0.4rem 0; padding: 0.5rem 0 0; border-top: 2px dashed var(--tb-accent, var(--secondary));
+  color: var(--tb-accent, var(--secondary)); font-family: var(--tb-font-ui, sans-serif); font-size: 0.9rem; font-weight: 700; }
+.tb-vrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.6rem; margin: 0; padding: 0.5rem 0; list-style: none;
+  border-bottom: 1px solid var(--tb-border, var(--lightgray)); font-family: var(--tb-font-ui, sans-serif); font-size: 0.9rem; line-height: 1.45;
+  overflow-wrap: anywhere; scroll-margin-top: 5rem; }
+.tb-vrow-body { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.6rem; flex: 1 1 0; min-width: 0; }
+.tb-vrow-page, .tb-vrow-date { font-weight: 700; }
+.tb-vrow-date { color: var(--tb-ink, var(--dark)); white-space: nowrap; }
+.tb-vrow-people, .tb-vchange-date { color: var(--tb-muted, var(--darkgray)); }
+.tb-vrow-sum, .tb-vchange-sum { font-family: var(--tb-font-text, serif); font-size: 1rem; color: var(--tb-ink, var(--dark)); }
+.tb-words { color: var(--tb-muted, var(--darkgray)); white-space: nowrap; }
+.tb-words-add { color: color-mix(in srgb, #1A7F37 70%, var(--tb-ink, #000)); font-weight: 700; }
+.tb-words-del { color: color-mix(in srgb, #D1242F 70%, var(--tb-ink, #000)); font-weight: 700; }
+.tb-vrow-minor, .tb-vrow-state { padding: 0 0.4rem; border: 1px solid var(--tb-border, var(--lightgray)); border-radius: 4px; font-size: 0.75rem; font-weight: 700;
+  letter-spacing: 0.02em; text-transform: uppercase; color: var(--tb-muted, var(--darkgray)); }
+.tb-vrow[data-state="declined"] .tb-vrow-state { border-style: dotted; text-decoration: line-through; }
+.tb-vrow[data-state="suggestions"] .tb-vrow-state { border-style: dashed; }
+.tb-vrow-act { display: inline-flex; flex-wrap: wrap; gap: 0.35rem; margin-left: auto; }
+.tb-vrow-act a, .tb-vrow-act button { display: inline-flex; align-items: center; min-height: 2.75rem; margin: 0; padding: 0 0.7rem;
+  border: 1px solid var(--tb-border, var(--lightgray)); border-radius: 6px; background: var(--tb-bg, var(--light)); color: var(--tb-ink, var(--dark));
+  font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.tb-vrow-more { flex-basis: auto; }
+.tb-vrow-more[open] { flex-basis: 100%; }
+.tb-vrow-more > summary { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--tb-accent, var(--secondary)); font-weight: 600; cursor: pointer; }
+.tb-vrow-more ol { list-style: none; margin: 0 0 0.25rem; padding: 0 0 0 0.75rem; border-left: 2px solid var(--tb-border, var(--lightgray)); }
+.tb-vchange { margin: 0; padding: 0.25rem 0; scroll-margin-top: 5rem; }
+.tb-discussion { display: inline-flex; align-items: center; min-height: 1.75rem; font-size: 0.85rem; color: var(--tb-accent, var(--secondary)); }
+.tb-vrow-pick { display: flex; flex: none; }
+.tb-vrow-radio { display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; margin: -0.5rem 0; cursor: pointer; }
+.tb-vrow-radio input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--tb-accent, var(--secondary)); }
+.tb-rc-note { flex-basis: 100%; margin: 0.15rem 0 0; color: var(--tb-muted, var(--darkgray)); }
+.tb-vrow > .tb-dc { flex-basis: 100%; }
+.tb-follow-hit, .tb-vrow:target, .tb-vchange:target { outline: 3px solid var(--tb-accent, var(--secondary)); outline-offset: 3px; border-radius: 4px;
+  background: var(--tb-accent-wash, var(--highlight)); }
+/* Read an old version (version.ts): the page's own layout under a banner that stays
+   in view; nothing that would edit or comment on the current text. */
+.tb-version-banner { position: sticky; top: 0; z-index: 4; margin: 0 0 1rem; padding: 0.5rem 0.9rem; border: 1px solid var(--tb-accent, var(--secondary));
+  border-left-width: 4px; border-radius: 6px; background: var(--tb-accent-wash, var(--highlight)); color: var(--tb-ink, var(--dark));
+  font-family: var(--tb-font-ui, sans-serif); font-size: 0.92rem; line-height: 1.4; }
+.tb-version-banner p { margin: 0.1rem 0; }
+.tb-version-nav { display: flex; flex-wrap: wrap; align-items: center; }
+.tb-version-nav a, .tb-version-off { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 600; }
+.tb-version-off { color: var(--tb-faint, var(--gray)); }
+.tb-version-sep { padding: 0 0.35rem; color: var(--tb-muted, var(--darkgray)); }
+html.tb-old-version :is(.edit-on-github, .tb-suggest-btn, [data-tb-comment], [data-tb-annotate], button.tb-pedit, hypothesis-sidebar, hypothesis-adder, hypothesis-notebook) {
+  display: none !important;
+}
 .tb-dialog {
   box-sizing: border-box;
   width: min(34rem, calc(100vw - 2rem));

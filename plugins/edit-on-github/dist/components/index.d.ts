@@ -56,10 +56,11 @@ interface Options {
     privacyUrl: string;
     /**
      * The platform's Plausible dashboard (its shared link, or the public dashboard),
-     * with `statsHost` the hostname this site is counted under. Both set: ⋯ gets
-     * "Page statistics" (filtered to the page) and, on the front page, "Book
-     * statistics" (filtered to the hostname). Either "": neither. The shared builder
-     * sets them for live books only, the ones Plausible counts.
+     * with `statsHost` the hostname this site is counted under. Both set: ⋯ gets "Book
+     * statistics", filtered to the hostname and, except on the front page, to this
+     * page, so it opens on the page and removing that filter shows the whole book.
+     * Either "": none. The shared builder sets them for live books only, the ones
+     * Plausible counts.
      */
     statsUrl: string;
     statsHost: string;

@@ -6,11 +6,14 @@
  * within a changed line are compared as the text a reader sees, and the removed
  * and added words are <del> and <ins>.
  *
+ * Only the changed paragraphs show, numbered as the page numbers them, with a greyed
+ * neighbour either side; "Show whole page" shows the rest.
+ *
  * Line-by-line on purpose: a block that spans lines (a table, a fenced code
  * block) shows line by line as text, not as the rendered block.
  */
 import { el } from "./editor";
-import { blocks, diff, pairs, showUnchanged, tokens } from "./source";
+import { diff, pairs, splitBlocks, tokens } from "./source";
 
 /** The page's text without its front matter (the --- block at the top). */
 export const body = (md: string): string => {
@@ -193,13 +196,136 @@ const tracked = (was: Line, now: Line): HTMLElement => {
   return row(now, parts);
 };
 
-/** The History panel's "What changed": front matter dropped, Markdown shown as formatting. */
-export const renderRichDiff = (before: string, after: string): HTMLElement => {
+const REFERENCE_HEADING =
+  /^(?:[\d.]+\s+)?(?:references|reference list|bibliography|works cited|literature cited)\s*:?$/i;
+
+/**
+ * Each body line's paragraph number, as the reader numbers the page (edition-
+ * integrations' numberParagraphs): running-text paragraphs only, not headings, lists,
+ * quotes, tables or a reference list's entries. Line index (in `md`, which has no
+ * front matter) -> ¶n.
+ */
+export const paraNumbers = (md: string): Map<number, number> => {
+  const out = new Map<number, number>();
+  let n = 0;
+  let refsRank = 0;
+  for (const b of splitBlocks(md)) {
+    const h = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(b.text.split("\n")[0]!);
+    if (h) {
+      const rank = h[1]!.length;
+      if (refsRank && rank <= refsRank) refsRank = 0;
+      if (REFERENCE_HEADING.test(h[2]!.replace(/[*_`]/g, "").trim())) refsRank = rank;
+      continue;
+    }
+    if (!b.ordinal || refsRank) continue;
+    n++;
+    b.text.split("\n").forEach((_l, k) => out.set(b.start + k, n));
+  }
+  return out;
+};
+
+/** One line of the comparison: drawn, whether it changed, and its ¶ (in the newer text, or the older for one removed). */
+interface Item {
+  node: HTMLElement;
+  changed: boolean;
+  n: number | null;
+  gone: boolean;
+}
+
+const items = (a: string, b: string): Item[] => {
+  const A = a.split("\n");
+  const B = b.split("\n");
+  const na = paraNumbers(a);
+  const nb = paraNumbers(b);
+  const ops = diff(A, B);
+  const out: Item[] = [];
+  let i = 0;
+  let j = 0;
+  for (let k = 0; k < ops.length; ) {
+    const op = ops[k]!;
+    if (op.t === "=") {
+      if (op.v.trim()) {
+        const line = parseLine(op.v);
+        out.push({
+          node: row(line, whole(line.runs, "=")),
+          changed: false,
+          n: nb.get(j) ?? null,
+          gone: false,
+        });
+      }
+      i++;
+      j++;
+      k++;
+      continue;
+    }
+    // A run of removed lines then added ones, in reading order: each added paragraph
+    // with the removed one it came from (removed ones before it struck first), new ones
+    // alone, removed ones left over at the end. Blank lines only separate paragraphs.
+    const dels: { v: string; at: number }[] = [];
+    const adds: { v: string; at: number }[] = [];
+    while (ops[k]?.t === "-") {
+      if (ops[k]!.v.trim()) dels.push({ v: ops[k]!.v, at: i });
+      i++;
+      k++;
+    }
+    while (ops[k]?.t === "+") {
+      if (ops[k]!.v.trim()) adds.push({ v: ops[k]!.v, at: j });
+      j++;
+      k++;
+    }
+    const from = new Map(
+      pairs(
+        dels.map((d) => d.v),
+        adds.map((d) => d.v),
+      ).map(([x, y]) => [y, x]),
+    );
+    const gone = (x: number) => {
+      const l = parseLine(dels[x]!.v);
+      out.push({
+        node: row(l, whole(l.runs, "-")),
+        changed: true,
+        n: na.get(dels[x]!.at) ?? null,
+        gone: true,
+      });
+    };
+    let x = 0;
+    adds.forEach((add, y) => {
+      const now = parseLine(add.v);
+      const n = nb.get(add.at) ?? null;
+      const was = from.get(y);
+      if (was === undefined)
+        return void out.push({
+          node: row(now, whole(now.runs, "+")),
+          changed: true,
+          n,
+          gone: false,
+        });
+      for (; x < was; x++) gone(x);
+      out.push({ node: tracked(parseLine(dels[was]!.v), now), changed: true, n, gone: false });
+      x = was + 1;
+    });
+    for (; x < dels.length; x++) gone(x);
+  }
+  return out;
+};
+
+/**
+ * What changed between two versions of a page, as track changes in the page's own
+ * type (the authors' review looks the same): front matter dropped, Markdown shown as
+ * formatting, removed words struck in red, added ones in green. Only the changed
+ * paragraphs, each with its ¶ number and one greyed paragraph either side for
+ * context, until "Show whole page". Paragraphs wrap; nothing scrolls sideways.
+ */
+export const renderRichDiff = (
+  before: string,
+  after: string,
+  opts: { whole?: boolean } = {},
+): HTMLElement => {
   const box = el("div", { class: "tb-ed-diff tb-rd" });
   const a = body(before);
   const b = body(after);
-  const bs = blocks(a, b);
-  if (!bs.length) {
+  const all = items(a, b);
+  if (!all.some((it) => it.changed)) {
     box.append(
       el("p", {
         class: "tb-ed-panel tb-ed-muted",
@@ -211,52 +337,48 @@ export const renderRichDiff = (before: string, after: string): HTMLElement => {
     );
     return box;
   }
-  for (const bl of bs) {
-    if ("same" in bl) {
-      const same = el(
-        "details",
-        { class: "tb-rd-same" },
-        el("summary", { text: showUnchanged(bl.same.length) }),
-      );
-      for (const v of bl.same) {
-        const line = parseLine(v);
-        same.append(row(line, whole(line.runs, "=")));
-      }
-      box.append(same);
-      continue;
-    }
-    const ops = bl.ops;
-    for (let k = 0; k < ops.length; ) {
-      const op = ops[k]!;
-      if (op.t === "=") {
-        const line = parseLine(op.v);
-        box.append(row(line, whole(line.runs, "=")));
-        k++;
-        continue;
-      }
-      // A run of removed lines then added ones, in reading order: each added paragraph
-      // with the removed one it came from (removed ones before it struck first), new ones
-      // alone, removed ones left over at the end.
-      const dels: string[] = [];
-      const adds: string[] = [];
-      while (ops[k]?.t === "-") dels.push(ops[k++]!.v);
-      while (ops[k]?.t === "+") adds.push(ops[k++]!.v);
-      const from = new Map(pairs(dels, adds).map(([i, j]) => [j, i]));
-      const gone = (i: number) => {
-        const l = parseLine(dels[i]!);
-        box.append(row(l, whole(l.runs, "-")));
-      };
-      let i = 0;
-      adds.forEach((v, j) => {
-        const now = parseLine(v);
-        const at = from.get(j);
-        if (at === undefined) return void box.append(row(now, whole(now.runs, "+")));
-        for (; i < at; i++) gone(i);
-        box.append(tracked(parseLine(dels[at]!), now));
-        i = at + 1;
-      });
-      for (; i < dels.length; i++) gone(i);
-    }
+  for (const [k, it] of all.entries()) {
+    if (!it.n || (all[k - 1]?.n === it.n && all[k - 1]?.gone === it.gone)) continue;
+    it.node.prepend(
+      el("span", {
+        class: "tb-rd-pnum",
+        "aria-label": it.gone ? `Was paragraph ${it.n}` : `Paragraph ${it.n}`,
+        text: it.gone ? `was ¶${it.n}` : `¶${it.n}`,
+      }),
+    );
   }
+  const toggle = el("button", { type: "button", class: "tb-rd-whole", "aria-pressed": "false" });
+  const lines = el("div", { class: "tb-rd-lines" });
+  const draw = (wholePage: boolean) => {
+    toggle.setAttribute("aria-pressed", String(wholePage));
+    toggle.textContent = wholePage ? "Show only what changed" : "Show whole page";
+    lines.textContent = "";
+    // Context: the whole paragraph either side of a change (a paragraph may be several source lines).
+    const ctx = new Set<number>();
+    all.forEach((it, k) => {
+      if (it.changed) return;
+      if (all[k - 1]?.changed || all[k + 1]?.changed) ctx.add(k);
+    });
+    for (const k of [...ctx]) {
+      const n = all[k]!.n;
+      if (n === null) continue;
+      for (let j = k - 1; j >= 0 && !all[j]!.changed && all[j]!.n === n; j--) ctx.add(j);
+      for (let j = k + 1; j < all.length && !all[j]!.changed && all[j]!.n === n; j++) ctx.add(j);
+    }
+    let last = -1;
+    all.forEach((it, k) => {
+      it.node.classList.toggle("tb-rd-ctx", !it.changed && !wholePage);
+      if (!wholePage && !it.changed && !ctx.has(k)) return;
+      if (!wholePage && k > last + 1)
+        lines.append(el("div", { class: "tb-rd-gap", "aria-hidden": "true", text: "⋯" }));
+      lines.append(it.node);
+      last = k;
+    });
+    if (!wholePage && last < all.length - 1)
+      lines.append(el("div", { class: "tb-rd-gap", "aria-hidden": "true", text: "⋯" }));
+  };
+  toggle.addEventListener("click", () => draw(toggle.getAttribute("aria-pressed") !== "true"));
+  box.append(el("div", { class: "tb-rd-bar" }, toggle), lines);
+  draw(!!opts.whole);
   return box;
 };
