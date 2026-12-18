@@ -8,7 +8,8 @@
  *  - the address scopes and filters: ?page=<key> (the ⋯ menu's History on a page:
  *    that page's timeline and rows under its chip; ✕ shows the whole book),
  *    ?person=, ?state=, ?minor=1, combined and kept in the address;
- *  - one row is open at a time; #v-<page>-<id> opens its row;
+ *  - the newest SHOWN rows, then "Show n older versions"; one row open at a time;
+ *    #v-<page>-<id> opens its row;
  *  - Compare with (?compare=<a>..<b>) shows the two versions' differences in the row,
  *    from the function's texts (rich-diff.ts);
  *  - readers' open suggestions are added to Coming next from the function, and what
@@ -56,6 +57,8 @@ const KEYS = ["page", "person", "state"] as const;
 type Key = (typeof KEYS)[number];
 type Filters = Partial<Record<Key, string>> & { minor: boolean; compare?: [string, string] };
 const SAFE = /^[a-z0-9-]{1,120}$/;
+/** Rows shown before "Show n older versions". */
+export const SHOWN = 10;
 const ID = /^\d{4}-\d{2}-\d{2}(?:-\d+)?$/;
 
 /** The filters an address asks for. */
@@ -155,6 +158,14 @@ export const mountBookHistory = async (
 
   const rows = () =>
     Array.from(mount.querySelectorAll<HTMLElement>(".tb-vrow:not(.tb-rc-release)"));
+  let showAll = false;
+  const older = el("button", { type: "button", class: "tb-rc-older tb-btn-link" });
+  older.hidden = true;
+  older.addEventListener("click", () => {
+    showAll = true;
+    apply();
+  });
+  mount.append(older);
   const chipOf = (k: string) =>
     mount.querySelector<HTMLElement>(`.tb-chip[data-page-key="${CSS.escape(k)}"]`);
   const label = (k: Key, v: string): string => {
@@ -185,6 +196,14 @@ export const mountBookHistory = async (
       r.hidden = !passes(f, r.dataset);
       if (!r.hidden && r.closest("#tb-next")) n[r.dataset.state as keyof typeof n]++;
     }
+    // The newest SHOWN versions; the rest behind "Show n older versions".
+    const listed = rows().filter(
+      (r) => !r.hidden && !r.closest("#tb-next") && (f.minor || !r.hasAttribute("data-minor")),
+    );
+    const rest = showAll ? 0 : listed.length - SHOWN;
+    if (rest > 0) for (const r of listed.slice(SHOWN)) r.hidden = true;
+    older.hidden = rest <= 0;
+    older.textContent = `Show ${rest} older version${rest === 1 ? "" : "s"}`;
     const filtered = !!(f.page || f.person || f.state);
     for (const r of Array.from(mount.querySelectorAll<HTMLElement>(".tb-rc-release")))
       r.hidden = filtered;
@@ -520,6 +539,10 @@ export const mountBookHistory = async (
     if (!target) return;
     // Shown whatever the filters: they are cleared (its page kept), and its row opened.
     const row = target.closest<HTMLElement>(".tb-vrow");
+    if (!showAll && row?.hidden) {
+      showAll = true;
+      apply();
+    }
     if (target.closest("[hidden]") || (row?.hasAttribute("data-minor") && !f.minor)) {
       const q = new URLSearchParams();
       if (f.page && row?.dataset.page === f.page) q.set("page", f.page);

@@ -1016,6 +1016,8 @@ article td, article th { line-height: 1.45; vertical-align: top; }
 .tb-cmp select { min-height: 2.75rem; max-width: 100%; padding: 0 0.5rem; border: 1px solid var(--tb-border, var(--lightgray)); border-radius: 6px;
   background: var(--tb-bg, var(--light)); color: var(--tb-ink, var(--dark)); font: inherit; }
 .tb-rc-js .tb-cmp button { display: none; }
+.tb-rc-older { margin: 0.75rem 0; }
+.tb-rc-older[hidden] { display: none; }
 .tb-cmp-head { margin: 0.25rem 0 0.5rem; font-weight: 700; }
 @media (max-width: 560px) {
   .tb-vrow-line, .tb-nrow, .tb-rc-release { grid-template-columns: 3.4rem minmax(0, 1fr) auto; gap: 0 0.5rem; }

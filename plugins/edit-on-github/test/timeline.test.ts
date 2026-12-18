@@ -165,8 +165,9 @@ const mount = async (
   api: { items?: OpenItem[]; declined?: unknown[] } = {},
   item?: unknown,
   texts?: { before: string; after: string },
+  html = PAGE,
 ) => {
-  document.body.innerHTML = `<article>${PAGE}</article>`;
+  document.body.innerHTML = `<article>${html}</article>`;
   window.history.replaceState(null, "", url);
   const asked: string[] = [];
   const real = globalThis.fetch;
@@ -279,6 +280,23 @@ describe("the book's /history page", () => {
     expect(document.querySelector(".tb-rc-active")!.textContent).toBe("Showing only: Ann Author✕");
     await mount("/history?state=declined");
     expect(shown()).toEqual(["Needs a source"]);
+  });
+
+  it("the newest 10 rows, then Show n older versions; a link to an older one shows them all", async () => {
+    const li = (i: number) =>
+      `<li class="tb-vrow" id="v-a-2026-01-${String(i).padStart(2, "0")}" data-state="published" data-page="a"><details class="tb-vrow-d"><summary><span class="tb-vrow-sum">${i}</span></summary><div class="tb-vrow-body"><span id="v-a-old-${i}" class="tb-vrow-alias"></span></div></details></li>`;
+    const many = `<div class="tb-rc" id="tb-rc" data-tb-book-history><section class="tb-rc-month" id="m-2026-01"><ol>${Array.from({ length: 13 }, (_, i) => li(13 - i)).join("")}</ol></section></div>`;
+    await mount("/history", {}, undefined, undefined, many);
+    expect(shown()).toEqual(["13", "12", "11", "10", "9", "8", "7", "6", "5", "4"]);
+    const more = document.querySelector<HTMLButtonElement>(".tb-rc-older")!;
+    expect(more.textContent).toBe("Show 3 older versions");
+    more.click();
+    expect(shown()).toHaveLength(13);
+    expect(more.hidden).toBe(true);
+    // An old address of a day's folded version: shown, its row opened.
+    await mount("/history#v-a-old-2", {}, undefined, undefined, many);
+    expect(el("v-a-2026-01-02")!.hidden).toBe(false);
+    expect(el("v-a-2026-01-02")!.querySelector("details")!.open).toBe(true);
   });
 
   it("a row opens on its changed paragraphs; one at a time; #v-… opens its row", async () => {
