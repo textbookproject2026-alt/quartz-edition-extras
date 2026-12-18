@@ -1010,7 +1010,7 @@ describe("the in-site editor", () => {
   });
 });
 
-describe("the History panel", () => {
+describe("History (v2): the ⋯ item, old Page history addresses, Read", () => {
   const REVISIONS = "https://fn.example/api/page-revision?book=b";
   const withHistory = { ...withSuggest, revisionEndpoint: REVISIONS };
   const renderPage = (opts: Record<string, string | boolean>) =>
@@ -1023,63 +1023,8 @@ describe("the History panel", () => {
         },
       } as unknown as QuartzComponentProps) as never,
     );
-  const LIST = [
-    {
-      sha: "b".repeat(40),
-      date: "2026-09-03T10:00:00Z",
-      who: "a reader",
-      reader: true,
-      message: "Clearer",
-      path: "chapters/chapter-03.md",
-    },
-    {
-      sha: "a".repeat(40),
-      date: "2026-09-01T10:00:00Z",
-      who: "ann",
-      message: "First",
-      path: "chapters/ch3.md",
-    },
-  ];
-
-  it("is 'Page history' with an endpoint, keeping GitHub's history as the no-script href", () => {
-    const html = renderPage(withHistory);
-    expect(html).toMatch(
-      /class="tb-mi tb-history-link" href="https:\/\/github\.com\/o\/r\/commits\/main\/chapters\/chapter-03\.md"[^>]*><span class="tb-mi-t">Page history</,
-    );
-    expect(html).not.toContain("data-history=");
-  });
-
-  it("stays GitHub's history without an endpoint (editions) or with editor: false", () => {
-    expect(renderPage(withSuggest)).toContain("Page history ↗");
-    expect(renderPage({ ...withHistory, editor: false })).toContain("Page history ↗");
-  });
-
-  it("without scripts links the book's /history page, never GitHub", () => {
-    const noscript = (html: string) => /<noscript>(.*?)<\/noscript>/.exec(html)?.[1] ?? "";
-    const props = (allFiles: unknown[]) =>
-      ({
-        fileData: {
-          relativePath: "chapters/chapter-03.md",
-          filePath: "x",
-          slug: "chapters/chapter-03",
-        },
-        allFiles,
-      }) as unknown as QuartzComponentProps;
-    const html = renderToString(EditOnGitHub(withHistory)(props([{ slug: "history" }])) as never);
-    expect(noscript(html)).toBe('<a class="tb-hdr-plain" href="../history">Book history</a>');
-    // No /history page: nothing, rather than a GitHub link.
-    expect(renderToString(EditOnGitHub(withHistory)(props([])) as never)).not.toContain(
-      "<noscript>",
-    );
-  });
 
   const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
-  const btn = (w: Page, text: string, i = 0) =>
-    [...w.document.querySelectorAll<HTMLButtonElement>("#tb-editor button")].filter(
-      (b) => b.textContent === text,
-    )[i]!;
-  const rows = (w: Page) =>
-    [...w.document.querySelectorAll<HTMLElement>("#tb-editor .tb-vrow")].filter((r) => !r.hidden);
   const V = (id: string, sha: string, extra: Record<string, unknown> = {}) => ({
     id,
     sha: sha.repeat(40),
@@ -1211,181 +1156,46 @@ describe("the History panel", () => {
     };
   const PAGE_URL = "https://book.example.org/chapters/chapter-03";
 
-  it("one row per published version: date, people with roles, summary, words, Read and Changes; minor hidden until asked", async () => {
-    const urls: string[] = [];
-    const w = at(PAGE_URL, answers(urls));
-    $<HTMLAnchorElement>(w, "a.tb-history-link").click();
-    await tick();
-    // Dressed for readers: the page, not the repo, the file or the branch.
-    const top = $(w, "#tb-editor .tb-hi-top").textContent ?? "";
-    expect(top).toContain("Page history");
-    expect(top).not.toMatch(/chapter-03\.md|\bmain\b|\bo\/r\b/);
-    const shown = rows(w);
-    expect(shown.map((r) => r.querySelector(".tb-vrow-date")!.textContent)).toEqual([
-      "5 Sept 2026",
-      "3 Sept 2026",
-      "1 Sept 2026",
-    ]);
-    const first = shown[0]!;
-    // "a reader" named from the function, one call for every such row.
-    expect(first.querySelector(".tb-vrow-people")!.textContent).toBe(
-      "Jo Reader Contributor, Ann Author",
+  it("is History on every page: this page's /history under its chip; the front page's the whole book", () => {
+    const html = withBook(withHistory);
+    expect(html).toMatch(
+      /class="tb-mi tb-history-link" href="\.\.\/history\?page=chapters-chapter-03#f-page-chapters-chapter-03" data-router-ignore[^>]*><span class="tb-mi-t">History</,
     );
-    expect(first.querySelector(".tb-vrow-sum")!.textContent).toBe("Clearer");
-    expect(first.querySelector(".tb-words")!.textContent).toBe("+12 / −3 words");
-    expect(first.querySelector(".tb-vrow-more summary")!.textContent).toBe("+1 more");
-    expect(first.querySelector(".tb-vrow-more .tb-discussion")!.getAttribute("href")).toBe(
-      "https://github.com/o/r/pull/7",
+    expect(html).not.toMatch(/Page history|Book history/);
+    const front = renderToString(
+      EditOnGitHub(withHistory)({
+        fileData: { relativePath: "index.md", filePath: "x", slug: "index" },
+        allFiles: [{ slug: "history" }],
+      } as unknown as QuartzComponentProps) as never,
     );
-    expect([...first.querySelectorAll(".tb-vrow-act > *")].map((a) => a.textContent)).toEqual([
-      "Read",
-      "Changes",
-    ]);
-    expect(first.querySelector(".tb-vrow-act a")!.getAttribute("href")).toBe("?version=2026-09-05");
-    // Nothing else: no hashes, branches, file paths or counts of commits.
-    const text = $(w, "#tb-editor").textContent ?? "";
-    expect(text).not.toMatch(/[0-9a-f]{40}|\bdrafts\b|\.md\b|commits?/);
-    expect(shown[2]!.querySelector(".tb-vrow-sum")!.textContent).toBe("First published");
-    // The release between the versions it falls between.
-    expect(
-      [...$(w, "#tb-editor .tb-hi-list:not(.tb-hi-pending)").children].map((li) => li.className),
-    ).toEqual(["tb-vrow", "tb-vrow", "tb-vrow", "tb-hi-release", "tb-vrow"]);
-    // Show minor changes.
-    const minor = $<HTMLInputElement>(w, "#tb-editor .tb-hi-minor input");
-    minor.click();
-    expect(rows(w)).toHaveLength(4);
-    expect(rows(w)[0]!.querySelector(".tb-vrow-minor")!.textContent).toBe("minor");
-    const names = new URL(urls.find((u) => u.includes("shas="))!);
-    expect(names.searchParams.get("shas")).toBe("r".repeat(40));
-    expect(w.calls.map((c) => c[0])).toEqual(["page_history_opened"]);
+    expect(front).toMatch(/class="tb-mi tb-history-link" href="\.\/history" data-router-ignore/);
+    // A book without the page: GitHub's history of the file.
+    expect(renderPage(withSuggest)).toContain("History ↗");
   });
 
-  it("the notice: what is accepted and waiting, and what readers suggested, opening inline", async () => {
+  it("without scripts links this page's history on /history, never GitHub", () => {
+    const noscript = (html: string) => /<noscript>(.*?)<\/noscript>/.exec(html)?.[1] ?? "";
+    expect(noscript(withBook(withHistory))).toBe(
+      '<a class="tb-hdr-plain" href="../history?page=chapters-chapter-03#f-page-chapters-chapter-03">History</a>',
+    );
+    expect(renderPage(withHistory)).not.toContain("<noscript>");
+  });
+
+  it("an old Page history address goes to the same version on /history", () => {
+    const go = (q: string) => {
+      const w = at(`${PAGE_URL}${q}`, answers([]));
+      return w.location.href;
+    };
+    expect(go("?changes=2026-09-05")).toBe(
+      "https://book.example.org/history?page=chapters-chapter-03#v-chapters-chapter-03-2026-09-05",
+    );
+    expect(go("?compare=2026-09-01..2026-09-05")).toBe(
+      "https://book.example.org/history?page=chapters-chapter-03&compare=2026-09-01..2026-09-05#v-chapters-chapter-03-2026-09-05",
+    );
+    // Nothing else is touched; the item itself is a plain link (no panel).
     const w = at(PAGE_URL, answers([]));
     $<HTMLAnchorElement>(w, "a.tb-history-link").click();
-    await tick();
-    const notice = $<HTMLButtonElement>(w, "#tb-editor .tb-hi-notice");
-    expect(notice.textContent).toBe(
-      "1 accepted change will appear in the next publish · 1 suggestion waiting for the authors",
-    );
-    const list = $(w, "#tb-editor .tb-hi-pending");
-    expect(list.hidden).toBe(true);
-    notice.click();
-    expect(list.hidden).toBe(false);
-    const items = [...list.querySelectorAll("li")].map((li) => li.textContent);
-    expect(items[0]).toMatch(/A typo.*Accepted.*Bo Contributor.*6 Sept 2026.*discussion/);
-    expect(items[1]).toMatch(/Fix a date.*Proposed edit.*Dee Contributor.*6 Sept 2026.*discussion/);
-    expect(list.querySelector("a")!.getAttribute("href")).toBe("https://github.com/o/r/issues/11");
-  });
-
-  it("Changes: the diff against the version before, with ← Older / Newer → stepping, in the address", async () => {
-    const urls: string[] = [];
-    const w = at(PAGE_URL, answers(urls));
-    $<HTMLAnchorElement>(w, "a.tb-history-link").click();
-    await tick();
-    btn(w, "Changes", 2).click(); // 3 Sept, after the 1 Sept version at its old path (0 is the hidden minor one)
-    await tick();
-    expect($(w, "#tb-editor .tb-hi-head").textContent).toBe(
-      "Changes between 1 Sept 2026 and 3 Sept 2026",
-    );
-    expect(Object.fromEntries(new URL(urls.at(-1)!).searchParams)).toEqual({
-      book: "b",
-      sha: "c".repeat(40),
-      base: "a".repeat(40),
-      path: "chapters/chapter-03.md",
-      bpath: "chapters/ch3.md",
-    });
-    expect(w.location.search).toBe("?changes=2026-09-03");
-    // Only the changed paragraph, numbered, with its neighbour greyed.
-    expect(
-      [...w.document.querySelectorAll("#tb-editor .tb-rd-lines > .tb-rd-line")].map(
-        (l) => l.textContent,
-      ),
-    ).toEqual(["¶1One.", "¶2OldNew two."]);
-    btn(w, "Newer change →").click();
-    await tick();
-    expect($(w, "#tb-editor .tb-hi-head").textContent).toBe(
-      "Changes between 3 Sept 2026 and 5 Sept 2026",
-    );
-    btn(w, "Newer change →").click();
-    await tick();
-    expect($(w, "#tb-editor .tb-hi-head").textContent).toBe(
-      "Changes between 5 Sept 2026 and 5 Sept 2026 (the current version)",
-    );
-    expect(btn(w, "Newer change →").disabled).toBe(true);
-    btn(w, "← Older change").click();
-    btn(w, "← Older change").click();
-    btn(w, "← Older change").click();
-    await tick();
-    expect($(w, "#tb-editor .tb-hi-head").textContent).toBe(
-      "The first published version, 1 Sept 2026",
-    );
-    expect(btn(w, "← Older change").disabled).toBe(true);
-    btn(w, "← Page history").click();
-    expect(w.location.search).toBe("");
-    expect(rows(w)).toHaveLength(3);
-  });
-
-  it("Compare: the newest and the one before by default; any two picked with the radios", async () => {
-    const urls: string[] = [];
-    const w = at(PAGE_URL, answers(urls));
-    $<HTMLAnchorElement>(w, "a.tb-history-link").click();
-    await tick();
-    const radios = (col: string) => [
-      ...w.document.querySelectorAll<HTMLInputElement>(`#tb-editor input[name="tb-hi-${col}"]`),
-    ];
-    expect(radios("to").find((r) => r.checked)!.value).toBe("2026-09-05");
-    expect(radios("from").find((r) => r.checked)!.value).toBe("2026-09-03"); // the minor one is hidden
-    expect(w.document.querySelectorAll("#tb-editor .tb-hi-cmp")).toHaveLength(2); // above and below
-    const oldest = radios("from").find((r) => r.value === "2026-09-01")!;
-    oldest.checked = true;
-    oldest.dispatchEvent(new w.Event("change") as never);
-    $<HTMLButtonElement>(w, "#tb-editor .tb-hi-cmp").click();
-    await tick();
-    expect($(w, "#tb-editor .tb-hi-head").textContent).toBe(
-      "Changes between 1 Sept 2026 and 5 Sept 2026",
-    );
-    expect(new URL(urls.at(-1)!).searchParams.get("base")).toBe("a".repeat(40));
-    expect(w.location.search).toBe("?compare=2026-09-01..2026-09-05");
-    // Show whole page.
-    $<HTMLButtonElement>(w, "#tb-editor .tb-rd-whole").click();
-    expect($(w, "#tb-editor .tb-rd-whole").textContent).toBe("Show only what changed");
-    // Stepping keeps the gap: one version back each.
-    btn(w, "Newer change →").click();
-    await tick();
-    expect(w.location.search).toBe("?compare=2026-09-03..2026-09-05-2");
-    expect($(w, "#tb-editor .tb-hi-head").textContent).toBe(
-      "Changes between 3 Sept 2026 and 5 Sept 2026 (the current version)",
-    );
-  });
-
-  it("Suggestions: open ones, and declined ones with who declined them, why and the comments", async () => {
-    const w = at(PAGE_URL, answers([]));
-    $<HTMLAnchorElement>(w, "a.tb-history-link").click();
-    await tick();
-    const tab = [...w.document.querySelectorAll<HTMLButtonElement>('#tb-editor [role="tab"]')];
-    expect(tab.map((t) => t.textContent)).toEqual(["Versions", "Suggestions (2)"]);
-    tab[1]!.click();
-    expect($(w, "#tb-editor .tb-hi-list:not(.tb-hi-pending)").textContent).toContain("Fix a date");
-    btn(w, "Declined (1)").click();
-    const d = $(w, "#tb-editor .tb-hi-list:not(.tb-hi-pending)").textContent ?? "";
-    expect(d).toContain("Make it weirder");
-    expect(d).toContain("Declined by Alec Gordon");
-    expect(d).toContain("Why it was declined: Not this edition.");
-    expect(d).toContain("Agreed.");
-  });
-
-  it("?changes=<id> opens Page history on that diff; ?compare=<a>..<b> on those two", async () => {
-    const w = at(`${PAGE_URL}?changes=2026-09-05`, answers([]));
-    await tick();
-    expect($(w, "#tb-editor .tb-hi-head").textContent).toBe(
-      "Changes between 3 Sept 2026 and 5 Sept 2026",
-    );
-    const w2 = at(`${PAGE_URL}?compare=2026-09-01..2026-09-05`, answers([]));
-    await tick();
-    expect($(w2, "#tb-editor .tb-hi-head").textContent).toBe(
-      "Changes between 1 Sept 2026 and 5 Sept 2026",
-    );
+    expect($(w, "#tb-editor")).toBeNull();
   });
 
   it("?version=<id>: the old version in the page itself, under a banner that steps through time", async () => {
@@ -1402,7 +1212,10 @@ describe("the History panel", () => {
     expect(nav).toEqual([
       ["← Older", "?version=2026-09-01"],
       ["Newer →", "?version=2026-09-05"],
-      ["Show changes", "?changes=2026-09-03"],
+      [
+        "Show changes",
+        "https://book.example.org/history?page=chapters-chapter-03#v-chapters-chapter-03-2026-09-03",
+      ],
       ["Back to current version", "/chapters/chapter-03"],
     ]);
     // Full loads: the old version is read from the address.
@@ -1449,18 +1262,5 @@ describe("the History panel", () => {
     await tick();
     expect($(w2, "#tb-version-banner").textContent).toContain("Too many versions opened.");
     expect($(w2, "article").textContent).toContain("Today's text.");
-  });
-
-  it("says so, with GitHub's history as the way on, when the history can't be loaded", async () => {
-    const w = at(PAGE_URL, async () => ({ ok: false, status: 500, json: async () => ({}) }));
-    $<HTMLAnchorElement>(w, "a.tb-history-link").click();
-    await tick();
-    const alert = $(w, '#tb-editor [role="alert"]');
-    expect(alert.textContent).toContain("This page’s history couldn’t be loaded just now.");
-    expect(alert.querySelector("a")?.getAttribute("href")).toBe(
-      "https://github.com/o/r/commits/main/chapters/chapter-03.md",
-    );
-    key(w, "Escape");
-    expect($(w, "#tb-editor")).toBeNull();
   });
 });

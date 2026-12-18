@@ -8,6 +8,7 @@ import type {
 // @ts-expect-error: .inline.ts is bundled to a browser script string by tsup.config.ts
 import controlsScript from "./scripts/controls.inline";
 import { DONATE_LABEL } from "../donate";
+import { pageKey } from "./scripts/timeline";
 
 export interface Options {
   /** "owner/repo" of THIS book's or edition's repository. */
@@ -73,6 +74,11 @@ export interface Options {
    */
   statsUrl: string;
   statsHost: string;
+  /**
+   * Why this book isn't counted ("Test books aren’t counted"): set, Book statistics
+   * shows greyed with this under it instead of a link. "" (the default): counted.
+   */
+  statsNote: string;
   /** What kind of text this is (registry books[].type): a badge beside the title. "" for none. */
   type: string;
   /**
@@ -115,12 +121,19 @@ const defaultOptions: Options = {
   privacyUrl: "",
   statsUrl: "",
   statsHost: "",
+  statsNote: "",
   type: "",
   donateUrl: "",
 };
 
-/** The book's version history (quartz-book, batch 2a): the History panel's data where the build wrote it. */
+/** The book's version history (quartz-book, batch 2a): /history's data where the build wrote it. */
 export const BOOK_HISTORY_URL = "/.well-known/history.json";
+
+/** /history, scoped to a page by its source path ("chapters/chapter-01.md"), or the whole book for "". */
+export const historyPageHref = (root: string, path: string): string => {
+  const key = pageKey(path);
+  return path ? `${root}history?page=${key}#f-page-${key}` : `${root}history`;
+};
 
 /** /api/propose-edit beside the configured /api/suggest-edit. "" if it can't be derived. */
 export const proposeEndpoint = (suggestEndpoint: string): string => {
@@ -307,46 +320,56 @@ const EditOnGitHub: QuartzComponentConstructor<Partial<Options>> = (userOpts) =>
     const more = [
       item("button", { "data-tb-cite": "" }, "Cite"),
       item("button", { "data-tb-print": "" }, "Print / save as PDF"),
-      // With a revision endpoint the page script opens the History panel; the
-      // href stays GitHub's history of the file, the fallback.
-      hasSource
-        ? item(
-            "a",
-            opts.editor && opts.revisionEndpoint && slug
-              ? {
-                  class: "tb-history-link",
-                  href: historyHref,
-                  ...away,
-                  "data-revision-endpoint": opts.revisionEndpoint,
-                  ...(hasBookHistory ? { "data-book-history": BOOK_HISTORY_URL } : {}),
-                  "data-path": path,
-                }
-              : { class: "tb-history-link", href: historyHref, ...away },
-            opts.editor && opts.revisionEndpoint && slug ? "Page history" : "Page history ↗",
-          )
-        : null,
-      // The book's /history page (quartz-book writes it), where it has one.
+      // History: the book's /history page (quartz-book writes it), on this page under
+      // its chip (?page=<key>), or the whole book from the front page. The data-* let the
+      // page script read an old version here (?version=) and send old Page history
+      // addresses (?changes=, ?compare=) to /history. A book without the page: GitHub's.
       hasBookHistory && slug !== "history"
-        ? item("a", { class: "tb-book-history", href: `${root}history` }, "Book history")
-        : null,
-      item("button", { "data-tb-backlinks": "" }, "What links here"),
-      // The book's statistics (the platform's public Plausible dashboard, filtered to this
-      // book), opening on this page: removing the page filter there shows the whole book.
-      opts.statsUrl && opts.statsHost
         ? item(
             "a",
             {
-              class: "tb-stats-book",
-              href: statsHref(
-                opts.statsUrl,
-                opts.statsHost,
-                slug === "index" ? undefined : pagePath(slug),
-              ),
-              ...away,
+              class: "tb-history-link",
+              href: historyPageHref(root, slug === "index" || !hasSource ? "" : path),
+              "data-router-ignore": "",
+              ...(hasSource && opts.editor && opts.revisionEndpoint
+                ? {
+                    "data-revision-endpoint": opts.revisionEndpoint,
+                    "data-book-history": BOOK_HISTORY_URL,
+                    "data-path": path,
+                  }
+                : {}),
             },
-            "Book statistics ↗",
+            "History",
           )
+        : hasSource
+          ? item("a", { class: "tb-history-link", href: historyHref, ...away }, "History ↗")
+          : null,
+      // The book's statistics (the platform's public Plausible dashboard, filtered to this
+      // book), opening on this page: removing the page filter there shows the whole book.
+      // A book Plausible doesn't count (a test book, one not live yet) says so instead.
+      opts.statsUrl && opts.statsHost
+        ? opts.statsNote
+          ? item(
+              "button",
+              { class: "tb-stats-book", "aria-disabled": "true" },
+              "Book statistics",
+              opts.statsNote,
+            )
+          : item(
+              "a",
+              {
+                class: "tb-stats-book",
+                href: statsHref(
+                  opts.statsUrl,
+                  opts.statsHost,
+                  slug === "index" ? undefined : pagePath(slug),
+                ),
+                ...away,
+              },
+              "Book statistics ↗",
+            )
         : null,
+      item("button", { "data-tb-backlinks": "" }, "What links here"),
       opts.donateUrl
         ? item(
             "a",
@@ -500,13 +523,17 @@ const EditOnGitHub: QuartzComponentConstructor<Partial<Options>> = (userOpts) =>
         ),
         h("span", { class: "tb-hdr-status", role: "status" }),
       ),
-      // Without scripts the menus can't open, and editing and a page's history
-      // need them: the book's /history page, which works without, is the link.
+      // Without scripts the menus can't open: the book's /history page, which works
+      // without, is the link (on this page's history).
       hasSource && hasBookHistory && slug !== "history"
         ? h(
             "noscript",
             null,
-            h("a", { class: "tb-hdr-plain", href: `${root}history` }, "Book history"),
+            h(
+              "a",
+              { class: "tb-hdr-plain", href: historyPageHref(root, slug === "index" ? "" : path) },
+              "History",
+            ),
           )
         : null,
     );
@@ -885,80 +912,119 @@ article td, article th { line-height: 1.45; vertical-align: top; }
   }
   .tb-table-scroll:focus-visible { outline: 2px solid var(--tb-accent, var(--secondary)); outline-offset: 2px; }
 }
-/* History (redesign, 18 Dec 2026): the book's /history page (quartz-book writes it)
-   and Page history's rows are one design. A row is one published version (or a
-   change waiting, a suggestion, a declined one): page, people, what they said,
-   +n / −n words, Changes. One column, wrapping at any width; nothing scrolls sideways. */
-.tb-activity-fig { margin: 1rem 0 1.25rem; }
-.tb-activity { display: block; width: 100%; max-width: 560px; height: auto; font-family: var(--tb-font-ui, sans-serif); font-size: 15px; }
-.tb-activity-base, .tb-activity-tick { stroke: var(--tb-border, var(--lightgray)); stroke-width: 1.5; }
-.tb-activity-year { fill: var(--tb-muted, var(--darkgray)); font-weight: 600; }
-.tb-activity-hit { fill: transparent; }
-.tb-activity-bar { fill: var(--tb-accent, var(--secondary)); }
-.tb-activity-month:hover .tb-activity-bar, .tb-activity-month:focus-visible .tb-activity-bar { fill: var(--tb-ink, var(--dark)); }
-.tb-activity-month:focus { outline: none; }
-.tb-activity-month:focus-visible .tb-activity-hit { fill: var(--tb-accent-wash, var(--highlight)); }
-.tb-activity-release { stroke: var(--tb-ink, var(--dark)); stroke-width: 1.5; stroke-dasharray: 3 3; }
-.tb-activity-release-label { fill: var(--tb-ink, var(--dark)); font-size: 13px; font-weight: 700; }
-.tb-rc-filters { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem; margin: 0.5rem 0; font-family: var(--tb-font-ui, sans-serif); font-size: 0.9rem; }
-.tb-rc-f > summary { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 0.8rem; border: 1px solid var(--tb-border, var(--lightgray));
-  border-radius: 6px; font-weight: 600; cursor: pointer; list-style: none; }
-.tb-rc-f > summary::-webkit-details-marker { display: none; }
-.tb-rc-f > summary::after { content: "▾"; margin-left: 0.4rem; color: var(--tb-muted, var(--darkgray)); }
-.tb-rc-f[open] { flex-basis: 100%; }
-.tb-rc-f ul { list-style: none; margin: 0.3rem 0 0; padding: 0.25rem; max-height: 18rem; overflow-y: auto; border: 1px solid var(--tb-border, var(--lightgray)); border-radius: 8px; }
-.tb-rc-f li { margin: 0; }
-.tb-rc-f li a { display: flex; align-items: center; min-height: 2.75rem; padding: 0 0.5rem; border-radius: 4px; overflow-wrap: anywhere; }
-.tb-rc-minor { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2.75rem; color: var(--tb-muted, var(--darkgray)); }
-.tb-rc-minor input { width: 1.1rem; height: 1.1rem; margin: 0; }
-.tb-rc-on, .tb-rc-active { margin: 0.4rem 0; padding: 0.4rem 0.7rem; border-left: 4px solid var(--tb-accent, var(--secondary)); border-radius: 4px;
-  background: var(--tb-accent-wash, var(--highlight)); font-family: var(--tb-font-ui, sans-serif); font-size: 0.9rem; }
+/* History v2 (18 Dec 2026): one History page per book, /history (quartz-book writes
+   it). A timeline of publishes, "Coming next", then one row per published version: a
+   fixed grid of date · what changed and who · words, a <details> that opens on the
+   changed paragraphs, Read this version and Compare with. Nothing scrolls sideways. */
+.tb-tl-box { margin: 0.5rem 0 0.25rem; }
+.tb-rc:not(.tb-rc-js) .tb-tl-box:not([data-scope="*"]) { display: none; }
+.tb-tl-box[hidden] { display: none; }
+.tb-tl { display: block; width: 100%; max-width: 520px; height: auto; overflow: visible; font-family: var(--tb-font-ui, sans-serif); font-size: 13px; }
+.tb-tl-line { stroke: var(--tb-border, var(--lightgray)); stroke-width: 2; }
+.tb-tl-tick { stroke: var(--tb-border, var(--lightgray)); stroke-width: 1.5; }
+.tb-tl-month, .tb-tl-year { fill: var(--tb-muted, var(--darkgray)); text-anchor: middle; }
+.tb-tl-year { font-weight: 700; }
+.tb-tl-hit { fill: transparent; }
+.tb-tl-dot { fill: var(--tb-bg, var(--light)); stroke: var(--tb-accent, var(--secondary)); stroke-width: 2.5; }
+.tb-tl-cluster { fill: var(--tb-accent-wash, var(--highlight)); stroke: var(--tb-accent, var(--secondary)); stroke-width: 2; }
+.tb-tl-count { fill: var(--tb-ink, var(--dark)); font-size: 11px; font-weight: 700; text-anchor: middle; pointer-events: none; }
+.tb-tl-dot.tb-tl-new, .tb-tl-cluster.tb-tl-new { fill: var(--tb-accent, var(--secondary)); }
+.tb-tl-cluster.tb-tl-new + .tb-tl-count { fill: var(--tb-bg, var(--light)); }
+.tb-tl-dot-link:hover .tb-tl-dot, .tb-tl-dot-link:focus-visible .tb-tl-dot { fill: var(--tb-accent, var(--secondary)); }
+.tb-tl-dot-link:focus { outline: none; }
+.tb-tl-dot-link:focus-visible .tb-tl-hit { fill: var(--tb-accent-wash, var(--highlight)); stroke: var(--tb-accent, var(--secondary)); }
+.tb-tl-release { stroke: var(--tb-ink, var(--dark)); stroke-width: 1.5; }
+.tb-tl-release-label { fill: var(--tb-ink, var(--dark)); font-size: 12px; font-weight: 700; }
+/* The page chip (?page=), and the person and state filters' notes */
+.tb-rc-on, .tb-rc-active { margin: 0.4rem 0; padding: 0.2rem 0.3rem 0.2rem 0.75rem; border-left: 4px solid var(--tb-accent, var(--secondary)); border-radius: 4px;
+  background: var(--tb-accent-wash, var(--highlight)); font-family: var(--tb-font-ui, sans-serif); font-size: 0.9rem; overflow-wrap: anywhere; }
 .tb-rc-on { display: none; }
 .tb-rc-active[hidden] { display: none; }
-.tb-rc-off { display: inline-flex; align-items: center; justify-content: center; min-width: 1.75rem; min-height: 1.75rem; font-weight: 700; }
-/* No script: one filter at a time, by the fragment its link carries (the per-value
-   rules are in the page). With the script, the address's filters do it instead. */
-.tb-rc:not(.tb-rc-js) .tb-rc-on:target { display: block; }
-.tb-rc:not(.tb-rc-js):has(.tb-rc-month:target) .tb-rc-month:not(:target) { display: none; }
-.tb-rc:not(:has(#tb-rc-minor:checked)) .tb-vrow[data-minor] { display: none; }
+.tb-rc-off { display: inline-flex; align-items: center; justify-content: center; min-width: 2.75rem; min-height: 2.75rem; font-weight: 700; text-decoration: none; }
+.tb-rc:not(.tb-rc-js) .tb-rc-on:target, .tb-rc-js .tb-chip.tb-chip-on { display: flex; }
+.tb-rc-on { align-items: center; flex-wrap: wrap; gap: 0 0.35rem; }
+.tb-chip { flex-wrap: nowrap; width: fit-content; max-width: 100%; margin: 0.25rem 0 0.5rem; padding: 0.2rem 0 0.2rem 0.9rem; border: 1px solid var(--tb-accent, var(--secondary));
+  border-radius: 1.5rem; font-weight: 600; }
+.tb-chip-t { flex: 0 1 auto; min-width: 0; }
+.tb-chip .tb-rc-off { flex: none; }
+.tb-rc:not(.tb-rc-js):has(.tb-chip:target) .tb-vrow-page, .tb-rc-paged .tb-vrow-page { display: none; }
+/* Filter: person, state, minor changes, behind one button */
+.tb-rc-filter { margin: 0.25rem 0 0.5rem; font-family: var(--tb-font-ui, sans-serif); font-size: 0.9rem; }
+.tb-rc-filter > summary { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 0.9rem; border: 1px solid var(--tb-border, var(--lightgray));
+  border-radius: 6px; font-weight: 600; cursor: pointer; list-style: none; }
+.tb-rc-filter > summary::-webkit-details-marker { display: none; }
+.tb-rc-filter > summary::after { content: "▾"; margin-left: 0.4rem; color: var(--tb-muted, var(--darkgray)); }
+.tb-rc-fbody { margin-top: 0.35rem; padding: 0.1rem 0.75rem 0.4rem; border: 1px solid var(--tb-border, var(--lightgray)); border-radius: 8px; }
+.tb-rc-fl { margin: 0.5rem 0 0; color: var(--tb-muted, var(--darkgray)); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
+.tb-rc-fbody ul { display: flex; flex-wrap: wrap; gap: 0 1rem; margin: 0; padding: 0; list-style: none; }
+.tb-rc-fbody li { margin: 0; }
+.tb-rc-fbody a { display: inline-flex; align-items: center; min-height: 2.75rem; overflow-wrap: anywhere; }
+/* Coming next: accepted and waiting, readers' suggestions, and what was declined */
+.tb-next { margin: 0.5rem 0 0.75rem; border: 1px solid var(--tb-border, var(--lightgray)); border-radius: 8px; font-family: var(--tb-font-ui, sans-serif); }
+.tb-next[hidden], .tb-next-declined[hidden] { display: none; }
+.tb-next > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.3rem; min-height: 2.75rem; padding: 0.2rem 0.85rem; font-weight: 700; cursor: pointer; }
+.tb-next-say { font-weight: 400; }
+.tb-next-list { margin: 0; padding: 0 0.6rem; list-style: none; }
+.tb-next-declined h3 { margin: 0.75rem 0.85rem 0; color: var(--tb-muted, var(--darkgray)); font-size: 0.75rem; letter-spacing: 0.03em; text-transform: uppercase; }
+/* Rows */
 .tb-rc-month { margin: 0; }
-.tb-rc-month[hidden], .tb-rc-day[hidden], .tb-vrow[hidden] { display: none; }
-.tb-rc-mhead { margin: 1.5rem 0 0.25rem; font-size: 1.2rem; scroll-margin-top: 5rem; }
-.tb-rc-day h3 { margin: 1rem 0 0.2rem; font-family: var(--tb-font-ui, sans-serif); font-size: 0.9rem; font-weight: 700; color: var(--tb-muted, var(--darkgray)); }
-.tb-rc-day ol { list-style: none; margin: 0; padding: 0; }
-.tb-rc-release { list-style: none; margin: 0.4rem 0; padding: 0.5rem 0 0; border-top: 2px dashed var(--tb-accent, var(--secondary));
-  color: var(--tb-accent, var(--secondary)); font-family: var(--tb-font-ui, sans-serif); font-size: 0.9rem; font-weight: 700; }
-.tb-vrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.6rem; margin: 0; padding: 0.5rem 0; list-style: none;
-  border-bottom: 1px solid var(--tb-border, var(--lightgray)); font-family: var(--tb-font-ui, sans-serif); font-size: 0.9rem; line-height: 1.45;
-  overflow-wrap: anywhere; scroll-margin-top: 5rem; }
-.tb-vrow-body { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.6rem; flex: 1 1 0; min-width: 0; }
-.tb-vrow-page, .tb-vrow-date { font-weight: 700; }
-.tb-vrow-date { color: var(--tb-ink, var(--dark)); white-space: nowrap; }
-.tb-vrow-people, .tb-vchange-date { color: var(--tb-muted, var(--darkgray)); }
-.tb-vrow-sum, .tb-vchange-sum { font-family: var(--tb-font-text, serif); font-size: 1rem; color: var(--tb-ink, var(--dark)); }
-.tb-words { color: var(--tb-muted, var(--darkgray)); white-space: nowrap; }
+.tb-rc-month[hidden], .tb-vrow[hidden] { display: none; }
+.tb-rc-mhead { margin: 1.5rem 0 0.25rem; font-size: 1.15rem; scroll-margin-top: 5rem; }
+.tb-rc-list { margin: 0; padding: 0; list-style: none; }
+.tb-vrow { margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--tb-border, var(--lightgray)); font-family: var(--tb-font-ui, sans-serif);
+  font-size: 0.9rem; line-height: 1.4; scroll-margin-top: 5rem; }
+.tb-next-list .tb-vrow:last-child { border-bottom: 0; }
+.tb-rc:not(.tb-rc-js):not(:has(#f-minor:target)) .tb-vrow[data-minor], .tb-rc-js:not(.tb-rc-minor-on) .tb-vrow[data-minor] { display: none; }
+.tb-vrow-line, .tb-nrow, .tb-rc-release { display: grid; grid-template-columns: 4rem minmax(0, 1fr) auto; gap: 0 0.75rem; align-items: start; padding: 0.6rem 0.25rem; }
+.tb-vrow-line { min-height: 2.75rem; cursor: pointer; list-style: none; }
+.tb-vrow-line::-webkit-details-marker { display: none; }
+.tb-vrow-line:hover, .tb-vrow-d[open] > .tb-vrow-line { background: var(--tb-accent-wash, var(--highlight)); }
+.tb-vrow-date { color: var(--tb-ink, var(--dark)); font-weight: 700; white-space: nowrap; }
+.tb-vrow-main { display: flex; flex-direction: column; min-width: 0; }
+.tb-vrow-page { color: var(--tb-muted, var(--darkgray)); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; overflow-wrap: anywhere; }
+.tb-vrow-sum, .tb-vchange-sum { color: var(--tb-ink, var(--dark)); font-family: var(--tb-font-text, serif); font-size: 1rem; overflow-wrap: anywhere; }
+.tb-vrow-people { color: var(--tb-muted, var(--darkgray)); overflow-wrap: anywhere; }
+.tb-words { color: var(--tb-muted, var(--darkgray)); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .tb-words-add { color: color-mix(in srgb, #1A7F37 70%, var(--tb-ink, #000)); font-weight: 700; }
 .tb-words-del { color: color-mix(in srgb, #D1242F 70%, var(--tb-ink, #000)); font-weight: 700; }
-.tb-vrow-minor, .tb-vrow-state { padding: 0 0.4rem; border: 1px solid var(--tb-border, var(--lightgray)); border-radius: 4px; font-size: 0.75rem; font-weight: 700;
-  letter-spacing: 0.02em; text-transform: uppercase; color: var(--tb-muted, var(--darkgray)); }
-.tb-vrow[data-state="declined"] .tb-vrow-state { border-style: dotted; text-decoration: line-through; }
-.tb-vrow[data-state="suggestions"] .tb-vrow-state { border-style: dashed; }
-.tb-vrow-act { display: inline-flex; flex-wrap: wrap; gap: 0.35rem; margin-left: auto; }
-.tb-vrow-act a, .tb-vrow-act button { display: inline-flex; align-items: center; min-height: 2.75rem; margin: 0; padding: 0 0.7rem;
-  border: 1px solid var(--tb-border, var(--lightgray)); border-radius: 6px; background: var(--tb-bg, var(--light)); color: var(--tb-ink, var(--dark));
-  font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
-.tb-vrow-more { flex-basis: auto; }
-.tb-vrow-more[open] { flex-basis: 100%; }
-.tb-vrow-more > summary { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--tb-accent, var(--secondary)); font-weight: 600; cursor: pointer; }
-.tb-vrow-more ol { list-style: none; margin: 0 0 0.25rem; padding: 0 0 0 0.75rem; border-left: 2px solid var(--tb-border, var(--lightgray)); }
-.tb-vchange { margin: 0; padding: 0.25rem 0; scroll-margin-top: 5rem; }
-.tb-discussion { display: inline-flex; align-items: center; min-height: 1.75rem; font-size: 0.85rem; color: var(--tb-accent, var(--secondary)); }
-.tb-vrow-pick { display: flex; flex: none; }
-.tb-vrow-radio { display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; margin: -0.5rem 0; cursor: pointer; }
-.tb-vrow-radio input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--tb-accent, var(--secondary)); }
-.tb-rc-note { flex-basis: 100%; margin: 0.15rem 0 0; color: var(--tb-muted, var(--darkgray)); }
-.tb-vrow > .tb-dc { flex-basis: 100%; }
-.tb-follow-hit, .tb-vrow:target, .tb-vchange:target { outline: 3px solid var(--tb-accent, var(--secondary)); outline-offset: 3px; border-radius: 4px;
+.tb-nrow-state { padding: 0 0.4rem; border: 1px solid var(--tb-border, var(--lightgray)); border-radius: 4px; color: var(--tb-muted, var(--darkgray));
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
+.tb-nrow[data-state="declined"] .tb-nrow-state { border-style: dotted; }
+.tb-nrow[data-state="suggestions"] .tb-nrow-state { border-style: dashed; }
+.tb-nrow > .tb-dc, .tb-nrow > .tb-rc-note { grid-column: 1 / -1; }
+.tb-rc-note { margin: 0.15rem 0 0; color: var(--tb-muted, var(--darkgray)); }
+.tb-rc-release { border-top: 2px dashed var(--tb-accent, var(--secondary)); color: var(--tb-accent, var(--secondary)); font-weight: 700; }
+.tb-rel-link { font-weight: 600; white-space: nowrap; }
+.tb-vrow-body { padding: 0.25rem 0.25rem 0.9rem 4.75rem; }
+.tb-vchanges { margin: 0 0 0.5rem; padding: 0 0 0 0.75rem; border-left: 2px solid var(--tb-border, var(--lightgray)); list-style: none; }
+.tb-vchange { margin: 0; padding: 0.2rem 0; color: var(--tb-muted, var(--darkgray)); scroll-margin-top: 5rem; overflow-wrap: anywhere; }
+.tb-discussion { color: var(--tb-accent, var(--secondary)); font-size: 0.85rem; }
+.tb-pd { font-family: var(--tb-font-text, serif); font-size: 1rem; line-height: 1.6; color: var(--tb-ink, var(--dark)); }
+.tb-pd-p { position: relative; margin: 0.35rem 0; padding-left: 2.75rem; overflow-wrap: anywhere; }
+.tb-pd-n { position: absolute; left: 0; top: 0.2rem; color: var(--tb-muted, var(--darkgray)); font-family: var(--tb-font-ui, sans-serif); font-size: 0.75rem; font-weight: 700; }
+.tb-pd-ctx { color: var(--tb-muted, var(--darkgray)); }
+.tb-pd-h { font-weight: 700; }
+.tb-pd ins { background: color-mix(in srgb, #1A7F37 20%, var(--tb-bg, #FFFFFF)); color: inherit; text-decoration: none; box-shadow: inset 0 -2px 0 color-mix(in srgb, #1A7F37 65%, var(--tb-bg, #FFFFFF)); }
+.tb-pd del { background: color-mix(in srgb, #D1242F 16%, var(--tb-bg, #FFFFFF)); color: inherit; text-decoration: line-through; text-decoration-color: color-mix(in srgb, #D1242F 75%, var(--tb-ink, #000)); }
+.tb-pd-gap { margin: 0; padding-left: 2.75rem; color: var(--tb-muted, var(--darkgray)); }
+.tb-pd-none, .tb-pd-more { color: var(--tb-muted, var(--darkgray)); font-style: italic; }
+.tb-vrow-act { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin-top: 0.6rem; }
+.tb-btn-link, .tb-cmp button, .tb-cmp-back { display: inline-flex; align-items: center; min-height: 2.75rem; margin: 0; padding: 0 0.85rem; border: 1px solid var(--tb-border, var(--lightgray));
+  border-radius: 6px; background: var(--tb-bg, var(--light)); color: var(--tb-ink, var(--dark)); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.tb-cmp { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0; }
+.tb-cmp label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; max-width: 100%; }
+.tb-cmp select { min-height: 2.75rem; max-width: 100%; padding: 0 0.5rem; border: 1px solid var(--tb-border, var(--lightgray)); border-radius: 6px;
+  background: var(--tb-bg, var(--light)); color: var(--tb-ink, var(--dark)); font: inherit; }
+.tb-rc-js .tb-cmp button { display: none; }
+.tb-cmp-head { margin: 0.25rem 0 0.5rem; font-weight: 700; }
+@media (max-width: 560px) {
+  .tb-vrow-line, .tb-nrow, .tb-rc-release { grid-template-columns: 3.4rem minmax(0, 1fr) auto; gap: 0 0.5rem; }
+  .tb-vrow-body { padding-left: 0.25rem; }
+}
+/* Framed in the author site's History (?embed=1): the history alone. */
+html.tb-embed :is(.left.sidebar, .right.sidebar, .tb-header-slot, .page-header, .page-footer, footer, .tb-credits-block, .tb-cite-page, #tb-privacy) { display: none !important; }
+html.tb-embed .page > #quartz-body, html.tb-embed .center { margin: 0 !important; padding: 0 0.75rem !important; max-width: none !important; }
+.tb-follow-hit, .tb-vrow:target, .tb-vchange:target { outline: 3px solid var(--tb-accent, var(--secondary)); outline-offset: 2px; border-radius: 4px;
   background: var(--tb-accent-wash, var(--highlight)); }
 /* Read an old version (version.ts): the page's own layout under a banner that stays
    in view; nothing that would edit or comment on the current text. */

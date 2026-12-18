@@ -4,8 +4,8 @@
  * who made them and its size in words; what the authors accepted waits for the next
  * publish; readers' open suggestions and what was declined come from the function.
  * The data is quartz-book's /.well-known/history.json (version 2, built with the
- * site) and the function's /api/history. Pure helpers; history.ts (Page history),
- * version.ts (Read) and book-history.ts (/history) draw them.
+ * site) and the function's /api/history. Pure helpers; version.ts (Read) and
+ * book-history.ts (/history, History v2: the one history page) draw them.
  */
 import type { Role } from "./roles";
 
@@ -37,6 +37,8 @@ export interface Version {
   removed: number;
   /** Only formatting, details or spacing changed: no word did. */
   minor?: boolean;
+  /** Its row's first line: the first change's summary and "and n more", or what its diff did. */
+  summary?: string;
   changes: Change[];
 }
 export interface PageHistory {
@@ -57,7 +59,28 @@ export interface BookHistory {
   releases: Release[];
   pages: PageHistory[];
   declined?: DeclinedItem[];
+  /** SHA-256 (hex) of the names the book hides (credit-overrides.yml `hide`), as nameKey makes them. */
+  hidden?: string[];
 }
+
+/** As the builder makes them (lib.mjs filterKey): an id, a query value and a CSS value. */
+export const filterKey = (s: string): string =>
+  s
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "") || "x";
+
+/** A page's key on /history (lib.mjs pageKey): its source path without .md ("chapters-chapter-01"). */
+export const pageKey = (source: string): string => filterKey(source.replace(/\.md$/i, ""));
+
+/** A name as compared (the credits' nameKey): Unicode-normalised, spaces collapsed, case-folded. */
+export const nameKey = (s: string): string =>
+  s.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+
+/** Never a person, on any book: anything named like Claude, or a bot. */
+export const ALWAYS_HIDDEN = /claude|\[bot\]/i;
 export interface OpenItem {
   kind: "edit" | "note" | "suggestion";
   number: number;
@@ -162,9 +185,24 @@ export const openKind = (item: { kind: OpenItem["kind"]; paragraph?: number }): 
     ? "Proposed edit"
     : item.kind === "note"
       ? item.paragraph
-        ? `Note on ¶${item.paragraph}`
+        ? `Note on ¶ ${item.paragraph}`
         : "Note"
       : "Suggestion";
+
+/**
+ * An item's line as readers see it: a note as "Note on ¶ 1: " and its first line (the
+ * function's summary), never a title with a file's path ("Note on ¶1: chapters/x.md").
+ */
+export const itemSummary = (item: {
+  kind: OpenItem["kind"];
+  paragraph?: number;
+  summary?: string;
+}): string => {
+  const s = (item.summary ?? "").trim();
+  const bare = !s || /^(?:Note on ¶ ?\d*|Suggested edit):? ?\S*\.md$/.test(s);
+  if (item.kind === "note") return bare ? openKind(item) : `${openKind(item)}: ${s}`;
+  return bare ? openKind(item) : s;
+};
 
 /** The people behind changes, each once, in order. */
 export const peopleOf = (changes: Change[]): { who: string; role: Role | null }[] => {
@@ -175,9 +213,9 @@ export const peopleOf = (changes: Change[]): { who: string; role: Role | null }[
   return [...seen.values()];
 };
 
-/** A version's first line: its first change's summary, else what it was. */
+/** A version's first line, as the builder wrote it (older files: its first change's summary). */
 export const summaryOf = (v: Version): string =>
-  v.changes[0]?.summary ?? (v.base ? "Text changed" : "First published");
+  v.summary ?? v.changes[0]?.summary ?? (v.base ? "Edits" : "First published");
 
 /** Where an old version of the page is read: this page's address with ?version=<id>. */
 export const versionHref = (id: string): string => `?version=${encodeURIComponent(id)}`;
@@ -238,7 +276,7 @@ export interface ItemState {
 /** The /history states, as its State filter says them. */
 export const STATE_LABELS = {
   published: "Published",
-  waiting: "Waiting to be published",
+  waiting: "Accepted, coming next",
   suggestions: "Suggestions",
   declined: "Declined",
 } as const;

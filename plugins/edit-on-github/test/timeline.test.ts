@@ -9,7 +9,9 @@ import {
   historyApi,
   itemState,
   openKind,
+  itemSummary,
   openRole,
+  pageKey,
   peopleOf,
   readBookHistory,
   readDeclined,
@@ -18,7 +20,13 @@ import {
   versionHref,
 } from "../src/components/scripts/timeline";
 import type { Change, OpenItem, Version } from "../src/components/scripts/timeline";
-import { mountBookHistory, passes, readFilters } from "../src/components/scripts/book-history";
+import {
+  comingNext,
+  hiddenTest,
+  mountBookHistory,
+  passes,
+  readFilters,
+} from "../src/components/scripts/book-history";
 
 // quartz-book's own /history markup and the history.json it was made from
 // (test/fixtures: written by its historyPageMarkdown).
@@ -80,8 +88,9 @@ describe("the version history's data", () => {
     ]);
     expect(peopleOf([ch("", null, "Housekeeping")])).toEqual([]);
     expect(summaryOf(v(changes))).toBe("Tidy");
+    expect(summaryOf({ ...v(changes), summary: "Tidy and 2 more" })).toBe("Tidy and 2 more");
     expect(summaryOf(v([]))).toBe("First published");
-    expect(summaryOf(v([], "x"))).toBe("Text changed");
+    expect(summaryOf(v([], "x"))).toBe("Edits");
     expect(versionHref("2026-10-01-2")).toBe("?version=2026-10-01-2");
   });
 
@@ -101,8 +110,18 @@ describe("the version history's data", () => {
     const item = { who: { name: "Ann", github: "ann-a" } } as OpenItem;
     expect(openRole(item, [ch("ann-a", "author", "x")])).toBe("author");
     expect(openRole(item, [ch("Bo", "editor", "x")])).toBe("contributor");
-    expect(openKind({ kind: "note", paragraph: 4 })).toBe("Note on ¶4");
+    expect(openKind({ kind: "note", paragraph: 4 })).toBe("Note on ¶ 4");
     expect(openKind({ kind: "edit" })).toBe("Proposed edit");
+    // A note: "Note on ¶ n" and its words; never a title naming a file.
+    expect(itemSummary({ kind: "note", paragraph: 1, summary: "Needs a date" })).toBe(
+      "Note on ¶ 1: Needs a date",
+    );
+    expect(
+      itemSummary({ kind: "note", paragraph: 1, summary: "Note on ¶1: chapters/chapter-01.md" }),
+    ).toBe("Note on ¶ 1");
+    expect(itemSummary({ kind: "suggestion", summary: "Suggested edit: chapters/x.md" })).toBe(
+      "Suggestion",
+    );
   });
 
   it("keeps only well-formed declined items with a GitHub link", () => {
@@ -145,6 +164,7 @@ const mount = async (
   url: string,
   api: { items?: OpenItem[]; declined?: unknown[] } = {},
   item?: unknown,
+  texts?: { before: string; after: string },
 ) => {
   document.body.innerHTML = `<article>${PAGE}</article>`;
   window.history.replaceState(null, "", url);
@@ -154,9 +174,11 @@ const mount = async (
     asked.push(String(u));
     const body = String(u).includes("mode=item")
       ? item
-      : String(u).includes("/api/history")
-        ? { items: [], ...api }
-        : BUILT;
+      : String(u).includes("sha=")
+        ? texts
+        : String(u).includes("/api/history")
+          ? { items: [], ...api }
+          : BUILT;
     return new Response(JSON.stringify(body ?? {}), { status: body ? 200 : 404 });
   }) as typeof fetch;
   try {
@@ -171,83 +193,142 @@ const mount = async (
   }
   return asked;
 };
+/** The rows a reader sees: not hidden, not a minor one while minor changes are off, not a release. */
 const shown = () =>
-  [...document.querySelectorAll<HTMLElement>(".tb-vrow")]
-    .filter((r) => !r.hidden && !r.closest("[hidden]"))
+  [...document.querySelectorAll<HTMLElement>(".tb-vrow:not(.tb-rc-release)")]
+    .filter(
+      (r) =>
+        !r.hidden &&
+        !r.closest("[hidden]") &&
+        !(r.hasAttribute("data-minor") && !r.closest(".tb-rc-minor-on")),
+    )
     .map((r) => r.querySelector(".tb-vrow-sum")?.textContent);
-const el = (id: string) => document.getElementById(id);
+const click = (a: Element) =>
+  a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+const el = <T extends HTMLElement = HTMLElement>(id: string) =>
+  document.getElementById(id) as T | null;
 
 describe("the book's /history page", () => {
   it("reads its filters from the address, and they combine", () => {
-    expect(readFilters("?page=chapters-one&person=ann-author&minor=1&state=<x>")).toEqual({
+    expect(
+      readFilters(
+        "?page=chapters-one&person=ann-author&minor=1&state=<x>&compare=2026-08-01..2026-10-14",
+      ),
+    ).toEqual({
       page: "chapters-one",
       person: "ann-author",
       minor: true,
+      compare: ["2026-08-01", "2026-10-14"],
     });
+    expect(readFilters("?compare=a..b").compare).toBeUndefined();
     expect(passes({ page: "a", person: "b" }, { page: "a", person: "x b" })).toBe(true);
     expect(passes({ page: "a", state: "declined" }, { page: "a", state: "published" })).toBe(false);
+    expect(comingNext({ waiting: 1, suggestions: 2, declined: 0 })).toBe(
+      "1 accepted change, 2 suggestions",
+    );
+    expect(pageKey("chapters/Definitions/Example concept.md")).toBe(
+      "chapters-definitions-example-concept",
+    );
   });
 
-  it("everything, newest first, minor changes hidden until asked for", async () => {
+  it("the whole book: Coming next, then every version newest first under months; minor ones on asking", async () => {
     await mount("/history");
     expect(shown()).toEqual([
-      "A reader's suggestion, accepted",
-      "missing word",
+      "¶ 2: “teh” → “the”",
       "Needs a source",
+      "missing word and 1 more",
       "New section",
       "First draft",
     ]);
-    // The minor version is there, behind the checkbox.
-    const minor = document.querySelector<HTMLElement>(".tb-vrow[data-minor]")!;
-    expect(minor.hidden).toBe(true);
-    const box = document.querySelector<HTMLInputElement>("#tb-rc-minor")!;
-    box.checked = true;
-    box.dispatchEvent(new Event("change"));
-    expect(minor.hidden).toBe(false);
+    expect(document.querySelector(".tb-next summary")!.textContent).toBe(
+      "Coming next: 1 accepted change, 1 declined",
+    );
+    // The book's timeline, not a page's; no chip.
+    const tl = [...document.querySelectorAll<HTMLElement>(".tb-tl-box")];
+    expect(tl.filter((t) => !t.hidden).map((t) => t.dataset.scope)).toEqual(["*"]);
+    expect(document.querySelector(".tb-chip-on")).toBeNull();
+    // A row: date · page, summary, people (only Author or Editor badged) · words; no buttons, no radios.
+    const row = el("v-chapters-one-2026-10-14")!;
+    expect(row.querySelector(".tb-vrow-date")!.textContent).toBe("14 Oct");
+    expect(row.querySelector(".tb-vrow-page")!.textContent).toBe("Chapter 1");
+    expect(row.querySelector(".tb-vrow-people")!.textContent).toBe("Dee, Ann Author Author");
+    expect(row.querySelector(".tb-words")!.textContent).toBe("+3 −1");
+    expect(row.querySelector("summary button, summary input")).toBeNull();
+    // Minor changes, from the Filter button.
+    click(document.querySelector('.tb-rc-filter a[href^="?minor=1"]')!);
     expect(location.search).toBe("?minor=1");
-    // A row: page, people with roles, summary, words, Changes on the page itself.
-    const row = el("pr-75")!.closest(".tb-vrow")!;
-    expect(row.querySelector(".tb-vrow-page")!.getAttribute("href")).toBe("/chapters/one");
-    expect(row.querySelector(".tb-vrow-people")!.textContent).toBe(
-      "Dee Contributor, Ann Author Author",
-    );
-    expect(row.querySelector(".tb-words")!.textContent).toBe("+3 / −1 words");
-    expect(row.querySelector(".tb-vrow-act a")!.getAttribute("href")).toBe(
-      "/chapters/one?changes=2026-10-14",
-    );
-    expect(row.querySelector(".tb-vrow-more summary")!.textContent).toBe("+1 more");
-    expect(document.querySelector(".tb-rc-release")!.textContent).toContain(
-      "2026 edition · 1 September 2026",
-    );
+    expect(shown()).toContain("Bold a term");
+    expect(document.querySelector(".tb-rc-release")!.textContent).toContain("2026 edition");
   });
 
-  it("page, person, state and month filters: from the address, combined, cleared", async () => {
-    await mount("/history?page=chapters-one&person=ann-author");
-    expect(shown()).toEqual(["missing word", "First draft"]);
-    const active = document.querySelector(".tb-rc-active")!;
-    expect(active.textContent).toMatch(
-      /^Showing only: Chapter 1 × · Ann Author × · Show everything$/,
-    );
-    // A month on the activity bar adds to what is on, and the address keeps it.
-    document
-      .querySelector<HTMLAnchorElement>('.tb-activity-month[href^="?month=2026-08"]')!
-      .dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
-    expect(new URLSearchParams(location.search).get("month")).toBe("2026-08");
-    expect(location.hash).toBe("");
-    expect(shown()).toEqual(["First draft"]);
+  it("?page=: that page's rows and timeline under its chip; ✕ shows the whole book", async () => {
+    await mount("/history?page=chapters-two");
+    expect(shown()).toEqual(["New section"]);
+    expect(document.querySelector(".tb-chip-on")!.textContent).toContain("Chapter 2");
+    expect(document.querySelector(".tb-rc")!.classList.contains("tb-rc-paged")).toBe(true);
+    const tl = [...document.querySelectorAll<HTMLElement>(".tb-tl-box")];
+    expect(tl.filter((t) => !t.hidden).map((t) => t.dataset.scope)).toEqual(["chapters-two"]);
+    expect(el("tb-next")!.hidden).toBe(true);
     expect(el("m-2026-10")!.hidden).toBe(true);
-    // Show everything.
-    [...active.querySelectorAll("a")].at(-1)!.click();
+    click(document.querySelector(".tb-chip-on .tb-rc-off")!);
     expect(location.search).toBe("");
     expect(shown()).toHaveLength(5);
-
+    // Person and state: said, each with its ✕.
+    await mount("/history?page=chapters-one&person=ann-author");
+    expect(shown()).toEqual(["missing word and 1 more", "First draft"]);
+    expect(document.querySelector(".tb-rc-active")!.textContent).toBe("Showing only: Ann Author✕");
     await mount("/history?state=declined");
     expect(shown()).toEqual(["Needs a source"]);
-    await mount("/history?state=waiting");
-    expect(shown()).toEqual(["A reader's suggestion, accepted"]);
   });
 
-  it("adds open suggestions and what was declined since the build; a declined edit can show its change", async () => {
+  it("a row opens on its changed paragraphs; one at a time; #v-… opens its row", async () => {
+    await mount("/history#v-chapters-one-2026-10-14");
+    const row = el("v-chapters-one-2026-10-14")!;
+    const d = row.querySelector<HTMLDetailsElement>("details")!;
+    expect(d.open).toBe(true);
+    expect(row.querySelector(".tb-pd")!.textContent).toBe("¶1One missing word.");
+    expect(row.querySelector("a.tb-btn-link")!.getAttribute("href")).toBe(
+      "/chapters/one?version=2026-10-14",
+    );
+    const options = [...row.querySelectorAll("select option")].map((o) => [
+      (o as HTMLOptionElement).value,
+      o.textContent,
+    ]);
+    expect(options).toEqual([
+      ["", "a version…"],
+      ["2026-10-14..2026-10-14-2", "the current text (14 October 2026)"],
+      ["2026-08-01..2026-10-14", "1 August 2026"],
+    ]);
+    const other = el("v-chapters-two-2026-09-20")!.querySelector<HTMLDetailsElement>("details")!;
+    other.open = true;
+    other.dispatchEvent(new Event("toggle"));
+    expect(d.open).toBe(false);
+  });
+
+  it("Compare with: the two versions' differences in the row, from the function's texts", async () => {
+    const asked = await mount(
+      "/history?page=chapters-one&compare=2026-08-01..2026-10-14#v-chapters-one-2026-08-01",
+      {},
+      undefined,
+      { before: "One word.", after: "One missing word." },
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(
+      asked.some(
+        (u) => u.includes(`sha=${"b".repeat(40)}`) && u.includes(`base=${"a".repeat(40)}`),
+      ),
+    ).toBe(true);
+    const row = el("v-chapters-one-2026-08-01")!;
+    expect(row.querySelector(".tb-cmp-head")!.textContent).toBe(
+      "Changes between 1 Aug 2026 and 14 Oct 2026",
+    );
+    expect(row.querySelector(".tb-rd ins")!.textContent).toContain("missing");
+    row.querySelector<HTMLButtonElement>(".tb-cmp-back")!.click();
+    expect(row.querySelector(".tb-cmp-out")).toBeNull();
+    expect(location.search).toBe("?page=chapters-one");
+  });
+
+  it("adds open suggestions and what was declined since the build; nobody hidden is named", async () => {
     await mount("/history?state=suggestions", {
       items: [
         {
@@ -258,6 +339,25 @@ describe("the book's /history page", () => {
           summary: "Explain the term",
           who: { name: "Reader Q" },
           files: ["chapters/two.md"],
+        },
+        {
+          kind: "note",
+          number: 14,
+          url: "https://github.com/o/b/issues/14",
+          date: "2026-12-18",
+          summary: "Note on ¶1: chapters/one.md",
+          paragraph: 1,
+          who: { name: "Claude (test)" },
+          files: ["chapters/one.md"],
+        },
+        {
+          kind: "suggestion",
+          number: 15,
+          url: "https://github.com/o/b/issues/15",
+          date: "2026-12-18",
+          summary: "Shorter",
+          who: { name: "hidden  tester" },
+          files: ["chapters/one.md"],
         },
       ],
       declined: [
@@ -283,17 +383,24 @@ describe("the book's /history page", () => {
         },
       ],
     });
-    expect(shown()).toEqual(["Explain the term"]);
+    expect(shown()).toEqual(["Explain the term", "Note on ¶ 1", "Shorter"]);
     const q = el("issue-90")!;
-    expect(q.closest(".tb-rc-day")!.querySelector("h3")!.textContent).toBe("16 October 2026");
+    expect(q.closest("#tb-next")).not.toBeNull();
     expect(q.querySelector(".tb-vrow-page")!.textContent).toBe("Chapter 2");
-    // The Person filter knows the new name.
-    expect(document.querySelector('.tb-rc-f a[href^="?person=reader-q#"]')).not.toBeNull();
+    expect(q.querySelector(".tb-vrow-people")!.textContent).toBe("Reader Q");
+    expect(el("issue-14")!.querySelector(".tb-vrow-people")).toBeNull();
+    expect(el("issue-15")!.querySelector(".tb-vrow-people")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Claude|hidden {2}tester/i);
+    expect(document.querySelector('.tb-rc-fbody a[href^="?person=reader-q#"]')).not.toBeNull();
     expect(el("issue-81")!.textContent).toContain("Fine by me.");
     expect([...el("pr-93")!.querySelectorAll("button")].map((b) => b.textContent)).toContain(
       "Show changes",
     );
     expect(el("pr-93")!.textContent).toContain("No reason was recorded.");
+    const hide = await hiddenTest(BUILT.hidden, ["Hidden Tester"]);
+    expect(hide("hidden tester")).toBe(true);
+    expect(hide("claude")).toBe(true);
+    expect(hide("Reader Q")).toBe(false);
   });
 });
 
@@ -306,7 +413,7 @@ describe("the follow link on /history (8a): every link already sent lands on its
     return t;
   };
 
-  it("folded into a published version: the version's changes open on it", async () => {
+  it("folded into a published version: the version's row opens on it", async () => {
     await mount("/history#pr-75");
     const t = hit("pr-75");
     expect(t.closest("details")!.open).toBe(true);
@@ -321,9 +428,10 @@ describe("the follow link on /history (8a): every link already sent lands on its
     hit("issue-81");
   });
 
-  it("accepted and waiting, declined, or still open", async () => {
+  it("accepted and waiting, declined, or still open: in Coming next, opened", async () => {
     await mount("/history#issue-77");
     expect(hit("issue-77").dataset.state).toBe("waiting");
+    expect(el<HTMLDetailsElement>("tb-next")!.open).toBe(true);
     await mount("/history#issue-81");
     expect(hit("issue-81").textContent).toContain("We cite it in chapter 2.");
     await mount("/history#issue-90", {
