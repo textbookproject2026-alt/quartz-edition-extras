@@ -39,6 +39,8 @@ export interface Version {
   minor?: boolean;
   /** Its row's first line: the first change's summary and "and n more", or what its diff did. */
   summary?: string;
+  /** One of several publishes that day, shown in the day's last (History v3's version pages). */
+  folded?: boolean;
   changes: Change[];
 }
 export interface PageHistory {

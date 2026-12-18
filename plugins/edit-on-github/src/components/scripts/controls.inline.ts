@@ -43,9 +43,8 @@ import {
   openEditor,
   PENCIL,
 } from "./editor";
-import { pageKey } from "./timeline";
 import { mountBookHistory } from "./book-history";
-import { leaveVersion, mountVersion, versionParam } from "./version";
+import { followOldVersionLink, mountHistoryMode } from "./history-mode";
 import { sendWrite, WAIT_MESSAGE } from "./write";
 import { followUrl } from "./timeline";
 import {
@@ -1902,32 +1901,13 @@ const armEditor = (
 };
 
 /**
- * History on a page (History v2): the ⋯ item is a link to /history?page=<key>. Here,
- * what the address asks for: ?version=<id> reads an old version in the page's own
- * layout (version.ts); an old Page history address, ?changes=<id> or
- * ?compare=<a>..<b>, goes to the same versions on /history.
+ * History on a page (History v3): the ⋯ item links the page's own history pages
+ * (<page>/v/latest, which quartz-book writes). Here, the old ways in: ?version=,
+ * ?changes= and ?compare= on the page's address go to the same versions (history-mode.ts).
  */
-const armHistory = (link: HTMLAnchorElement, endpoint: string) => {
-  if (!link.dataset.bookHistory) return leaveVersion();
-  const q = new URLSearchParams(location.search);
-  const changes = q.get("changes") ?? "";
-  const compare = q.get("compare") ?? "";
-  if (/^[\w-]{1,40}$/.test(changes) || /^[\w-]{1,40}\.\.[\w-]{1,40}$/.test(compare)) {
-    const key = pageKey(link.dataset.path ?? "");
-    const to = new URL(link.href);
-    to.search = `?page=${key}${compare ? `&compare=${compare}` : ""}`;
-    to.hash = `#v-${key}-${changes || compare.split("..")[1]}`;
-    return location.replace(to.href);
-  }
-  if (versionParam(location.search))
-    void mountVersion({
-      endpoint,
-      bookHistoryUrl: link.dataset.bookHistory,
-      path: link.dataset.path ?? "",
-      historyHref: link.href,
-      track,
-    });
-  else leaveVersion();
+const armHistory = (link: HTMLAnchorElement) => {
+  if (link.dataset.bookHistory && link.dataset.path)
+    void followOldVersionLink(link.dataset.bookHistory, link.dataset.path);
 };
 
 /**
@@ -2249,7 +2229,7 @@ const armHeader = (header: HTMLElement) => {
     }
     $("[data-tb-print]")?.addEventListener("click", () => window.print());
     const history = $<HTMLAnchorElement>("a.tb-history-link");
-    if (history?.dataset.revisionEndpoint) armHistory(history, history.dataset.revisionEndpoint);
+    if (history) armHistory(history);
     const backlinks = $<HTMLButtonElement>("[data-tb-backlinks]");
     const box = document.querySelector<HTMLElement>(".backlinks");
     if (backlinks) {
@@ -2308,12 +2288,8 @@ const wire = () => {
       header.dataset.tbWired = "1";
       armHeader(header);
       const mount = document.querySelector<HTMLElement>("[data-tb-book-history]");
-      if (mount && header.dataset.bookHistory)
-        void mountBookHistory(
-          mount,
-          header.dataset.bookHistory,
-          header.dataset.revisionEndpoint ?? "",
-        ).catch(() => {});
+      if (mount) mountBookHistory(mount);
+      mountHistoryMode();
     }
   } catch {
     /* the header stays as rendered: its links still go to GitHub */

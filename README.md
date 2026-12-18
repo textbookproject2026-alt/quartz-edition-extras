@@ -181,19 +181,16 @@ edition-integrations puts its annotation badge at the end of the row.
   all styled here. The note form says under the name that an accepted suggestion is
   credited by it, and the Contribute explainer links the contributors page's *How
   credit works* when the book has one (`data-credits`).
-- **History** (History v2, 18 Dec 2026). One History page per book, quartz-book's
-  `/history`, built from its `/.well-known/history.json` (`scripts/timeline.ts`
-  reads it). ⋯ → *History* opens it on the page (`?page=<key>`, under a chip whose ✕
-  shows the whole book), the front page on the whole book; *Book statistics* sits
-  directly under it. `scripts/book-history.ts` scopes and filters from the address,
-  keeps one row open at a time, draws *Compare with* (`?compare=<a>..<b>`, the
-  function's texts through `rich-diff.ts`), adds readers' open suggestions and what
-  was declined since the build to *Coming next*, never names a hidden identity
-  (history.json's `hidden` hashes, anything like "Claude", bots), and lands follow
-  links on their item. Read this version is the page itself at `?version=<id>`
-  (`scripts/version.ts`); an old Page history address (`?changes=`, `?compare=`)
-  goes to the same version on `/history`. `?embed=1` is the author site's framed
-  view. Events: `page_version_read`.
+- **History** (History v3, 18 Dec 2026). quartz-book writes it all as static pages:
+  `/history`, one grid of the book's pages by months, and `<page>/v/<id>`, the page
+  itself as it was at a version, what changed marked in the text, under a bar (‹ ›,
+  Next change, Back to today, Whole book, Compare with); `/compare/<page>` is its
+  Pages Function. ⋯ → *History* links `<slug>/v/latest`; *Book statistics* sits
+  directly under it. `scripts/history-mode.ts` drives a version's page and sends the
+  old addresses on a page (`?version=`, `?changes=`, `?compare=`) to those pages;
+  `scripts/book-history.ts` sends old `/history` addresses (`?page=`, `#v-…`, follow
+  links `#pr-…`/`#issue-…`) where they lead now. `?embed=1` is the author site's
+  framed view.
 - **The links** come from Quartz's own source path, so no reverse-mapping from
   URLs: `contentDir` joined to `fileData.relativePath` (which is relative to the
   `-d` directory), encoded per segment. The Edit link keeps class
