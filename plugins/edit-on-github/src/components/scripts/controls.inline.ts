@@ -43,7 +43,7 @@ import {
   openEditor,
   PENCIL,
 } from "./editor";
-import { closeIfOpen as closeHistoryIfOpen, openHistory } from "./history";
+import { pageKey } from "./timeline";
 import { mountBookHistory } from "./book-history";
 import { leaveVersion, mountVersion, versionParam } from "./version";
 import { sendWrite, WAIT_MESSAGE } from "./write";
@@ -1902,41 +1902,32 @@ const armEditor = (
 };
 
 /**
- * Page history on the Page history item, when the builder gave it an endpoint; and
+ * History on a page (History v2): the ⋯ item is a link to /history?page=<key>. Here,
  * what the address asks for: ?version=<id> reads an old version in the page's own
- * layout (version.ts), ?changes=<id> or ?compare=<a>..<b> opens Page history on that diff.
+ * layout (version.ts); an old Page history address, ?changes=<id> or
+ * ?compare=<a>..<b>, goes to the same versions on /history.
  */
-const armHistory = (link: HTMLAnchorElement, endpoint: string, back: HTMLElement) => {
-  const options = (start?: Parameters<typeof openHistory>[0]["start"]) => ({
-    endpoint,
-    bookHistoryUrl: link.dataset.bookHistory,
-    path: link.dataset.path ?? "",
-    title: (document.querySelector("h1.article-title")?.textContent ?? "").trim(),
-    githubHref: link.href,
-    trigger: back,
-    track,
-    start,
-  });
-  link.addEventListener("click", (e) => {
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    openHistory(options());
-  });
+const armHistory = (link: HTMLAnchorElement, endpoint: string) => {
   if (!link.dataset.bookHistory) return leaveVersion();
   const q = new URLSearchParams(location.search);
-  const compare = q.get("compare")?.split("..");
+  const changes = q.get("changes") ?? "";
+  const compare = q.get("compare") ?? "";
+  if (/^[\w-]{1,40}$/.test(changes) || /^[\w-]{1,40}\.\.[\w-]{1,40}$/.test(compare)) {
+    const key = pageKey(link.dataset.path ?? "");
+    const to = new URL(link.href);
+    to.search = `?page=${key}${compare ? `&compare=${compare}` : ""}`;
+    to.hash = `#v-${key}-${changes || compare.split("..")[1]}`;
+    return location.replace(to.href);
+  }
   if (versionParam(location.search))
     void mountVersion({
       endpoint,
       bookHistoryUrl: link.dataset.bookHistory,
       path: link.dataset.path ?? "",
+      historyHref: link.href,
       track,
     });
-  else {
-    leaveVersion();
-    if (q.get("changes")) openHistory(options({ changes: q.get("changes")! }));
-    else if (compare?.length === 2) openHistory(options({ compare: [compare[0]!, compare[1]!] }));
-  }
+  else leaveVersion();
 };
 
 /**
@@ -2258,8 +2249,7 @@ const armHeader = (header: HTMLElement) => {
     }
     $("[data-tb-print]")?.addEventListener("click", () => window.print());
     const history = $<HTMLAnchorElement>("a.tb-history-link");
-    if (history?.dataset.revisionEndpoint)
-      armHistory(history, history.dataset.revisionEndpoint, more);
+    if (history?.dataset.revisionEndpoint) armHistory(history, history.dataset.revisionEndpoint);
     const backlinks = $<HTMLButtonElement>("[data-tb-backlinks]");
     const box = document.querySelector<HTMLElement>(".backlinks");
     if (backlinks) {
@@ -2313,7 +2303,6 @@ const wire = () => {
   try {
     openSuggestModal?.closeIfOpen();
     closeEditorIfOpen();
-    closeHistoryIfOpen();
     for (const header of Array.from(document.querySelectorAll<HTMLElement>(".tb-page-controls"))) {
       if (header.dataset.tbWired) continue;
       header.dataset.tbWired = "1";

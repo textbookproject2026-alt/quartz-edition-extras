@@ -181,19 +181,19 @@ edition-integrations puts its annotation badge at the end of the row.
   all styled here. The note form says under the name that an accepted suggestion is
   credited by it, and the Contribute explainer links the contributors page's *How
   credit works* when the book has one (`data-credits`).
-- **Version history** (batch 2a). ⋯ → *Page history* is a timeline in three plain
-  states: *Being edited* (open proposals and notes from the function's
-  `/api/history`, then accepted drafts changes) above *Published* (newest first,
-  releases as milestones). Each version has *Show changes* (the word diff, inline),
-  *Read this version* (under "You are reading the version of …") and *Compare*,
-  with any other version or with now (page-revision's `base=`). The data is
-  quartz-book's `/.well-known/history.json` (`scripts/timeline.ts` reads it); a
-  site built before it falls back to the page's `/.well-known/history/<slug>.json`.
-  The book's `/history` page (built by quartz-book, a static SVG swimlane that works
-  without scripts) gets *Book history* in ⋯, and `scripts/book-history.ts` adds
-  what is proposed to the swimlane, tap-to-read dots and the whole book's timeline,
-  filterable by chapter, person and state. Events: `page_version_read`,
-  `page_versions_compared`.
+- **History** (History v2, 18 Dec 2026). One History page per book, quartz-book's
+  `/history`, built from its `/.well-known/history.json` (`scripts/timeline.ts`
+  reads it). ⋯ → *History* opens it on the page (`?page=<key>`, under a chip whose ✕
+  shows the whole book), the front page on the whole book; *Book statistics* sits
+  directly under it. `scripts/book-history.ts` scopes and filters from the address,
+  keeps one row open at a time, draws *Compare with* (`?compare=<a>..<b>`, the
+  function's texts through `rich-diff.ts`), adds readers' open suggestions and what
+  was declined since the build to *Coming next*, never names a hidden identity
+  (history.json's `hidden` hashes, anything like "Claude", bots), and lands follow
+  links on their item. Read this version is the page itself at `?version=<id>`
+  (`scripts/version.ts`); an old Page history address (`?changes=`, `?compare=`)
+  goes to the same version on `/history`. `?embed=1` is the author site's framed
+  view. Events: `page_version_read`.
 - **The links** come from Quartz's own source path, so no reverse-mapping from
   URLs: `contentDir` joined to `fileData.relativePath` (which is relative to the
   `-d` directory), encoded per segment. The Edit link keeps class

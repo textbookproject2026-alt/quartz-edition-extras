@@ -64,6 +64,11 @@ interface Options {
      */
     statsUrl: string;
     statsHost: string;
+    /**
+     * Why this book isn't counted ("Test books aren’t counted"): set, Book statistics
+     * shows greyed with this under it instead of a link. "" (the default): counted.
+     */
+    statsNote: string;
     /** What kind of text this is (registry books[].type): a badge beside the title. "" for none. */
     type: string;
     /**

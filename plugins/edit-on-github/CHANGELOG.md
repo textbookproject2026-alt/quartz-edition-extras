@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- History v2 (18 Dec 2026): one History per book. ⋯ has *History* (this page's
+  history on the book's /history, under its chip; the whole book from the front
+  page) in place of Page history and Book history, and *Book statistics* directly
+  under it on every page (greyed, saying why, on a book Plausible doesn't count).
+  /history (book-history.ts) reads the new layout: a timeline, Coming next, rows that
+  open on their changed paragraphs, Compare with, `?page=` scope, one row open at a
+  time, hidden identities never named, `?embed=1` for the author site. Old
+  `?changes=` and `?compare=` addresses go to /history. Note summaries say
+  "Note on ¶ n" and their words, never a file path.
+
 - History redesign (18 Dec 2026). Page history is Wikipedia's revision history:
   one row per published version (date, people with roles, summary, +n / −n words,
   Read, Changes), minor ones behind "Show minor changes", two radio columns and
@@ -24,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- The Page history panel (history.ts keeps the shared helpers only).
 - Page statistics in ⋯. Book statistics is now on every page, opening the public
   dashboard on that page (the front page: the whole book).
 

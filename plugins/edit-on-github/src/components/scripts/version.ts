@@ -12,7 +12,14 @@
  */
 import { el, sanitise } from "./editor";
 import { day, getJson } from "./history";
-import { readBookHistory, revisionUrl, pathOf, versionHref } from "./timeline";
+import { pageKey, readBookHistory, revisionUrl, pathOf, versionHref } from "./timeline";
+
+/** A version's row on /history, opened: the History link's address with #v-<page>-<id>. */
+export const changesHref = (historyHref: string, source: string, id: string): string => {
+  const u = new URL(historyHref, "https://x.invalid");
+  u.hash = `#v-${pageKey(source)}-${id}`;
+  return u.origin === "https://x.invalid" ? u.pathname + u.search + u.hash : u.href;
+};
 
 export const OLD_CLASS = "tb-old-version";
 const BANNER_ID = "tb-version-banner";
@@ -63,6 +70,8 @@ export const mountVersion = async (o: {
   endpoint: string;
   bookHistoryUrl: string;
   path: string;
+  /** This page's History (/history?page=<key>#…): where Show changes goes. */
+  historyHref: string;
   track: (name: string) => void;
 }) => {
   const id = versionParam(location.search);
@@ -119,7 +128,7 @@ export const mountVersion = async (o: {
         ? link(versionHref(newer.id), "Newer →")
         : el("span", { class: "tb-version-off", text: "Newer →" }),
       sep(),
-      link(`?changes=${encodeURIComponent(v.id)}`, "Show changes"),
+      link(changesHref(o.historyHref, page.source, v.id), "Show changes"),
       sep(),
       link(here, "Back to current version", "tb-version-back"),
     );

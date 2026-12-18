@@ -601,13 +601,13 @@ describe("the type badge", () => {
 });
 
 describe("F. the ⋯ menu", () => {
-  it("has Cite, Print, Page history, What links here, Download and View source at the build's commit", () => {
+  it("has Cite, Print, History, What links here, Download and View source at the build's commit", () => {
     const w = page(undefined, { explained: true });
     const list = items(w, "#tb-more-menu");
     expect(list.map((i) => i.querySelector(".tb-mi-t")!.textContent)).toEqual([
       "Cite",
       "Print / save as PDF",
-      "Page history ↗",
+      "History ↗",
       "What links here",
       "Download as Markdown",
       "View source ↗",
@@ -641,7 +641,18 @@ describe("F. the ⋯ menu", () => {
     expect(fb.map((i) => i.getAttribute("href"))).toEqual([
       "https://plausible.io/confused4now.org?f=is,hostname,book.example.org",
     ]);
-    // No dashboard (a test book, a preview): none.
+    // Directly under History.
+    const titles = list.map((i) => i.querySelector(".tb-mi-t")!.textContent);
+    expect(titles.indexOf("Book statistics ↗")).toBe(titles.indexOf("History ↗") + 1);
+    // Not counted (a test book, a book not live yet): still there, greyed, saying why.
+    const test = items(
+      page(render({ ...stats, statsNote: "Test books aren’t counted" }), { explained: true }),
+      "#tb-more-menu",
+    ).find((i) => i.textContent?.includes("Book statistics"))!;
+    expect(test.tagName).toBe("BUTTON");
+    expect(test.getAttribute("aria-disabled")).toBe("true");
+    expect(test.textContent).toBe("Book statisticsTest books aren’t counted");
+    // No dashboard at all (a platform without public analytics): none.
     expect(
       items(page(render(BOOK), { explained: true }), "#tb-more-menu").some((i) =>
         /statistics/.test(i.textContent ?? ""),
