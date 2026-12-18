@@ -794,7 +794,7 @@ article td, article th { line-height: 1.45; vertical-align: top; }
   background: var(--tb-accent-wash, var(--highlight)); }
 /* Read an old version (version.ts): the page's own layout under a banner that stays
    in view; nothing that would edit or comment on the current text. */
-.tb-version-banner { position: sticky; top: 0; z-index: 4; margin: 0 0 1rem; padding: 0.5rem 0.9rem; border: 1px solid var(--tb-accent, var(--secondary));
+.tb-version-banner { position: sticky; top: var(--tb-header-h, 3.25rem); z-index: 4; margin: 0 0 1rem; padding: 0.35rem 0.75rem; border: 1px solid var(--tb-accent, var(--secondary));
   border-left-width: 4px; border-radius: 6px; background: var(--tb-accent-wash, var(--highlight)); color: var(--tb-ink, var(--dark));
   font-family: var(--tb-font-ui, sans-serif); font-size: 0.92rem; line-height: 1.4; }
 .tb-version-banner p { margin: 0.1rem 0; }
