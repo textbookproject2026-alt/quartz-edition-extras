@@ -61,6 +61,8 @@ export interface BookHistory {
   declined?: DeclinedItem[];
   /** SHA-256 (hex) of the names the book hides (credit-overrides.yml `hide`), as nameKey makes them. */
   hidden?: string[];
+  /** Listed authors' and editors' GitHub logins (lower-cased) -> their names. */
+  logins?: Record<string, string>;
 }
 
 /** As the builder makes them (lib.mjs filterKey): an id, a query value and a CSS value. */

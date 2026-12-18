@@ -159,6 +159,9 @@ describe("follow links (8a)", () => {
   });
 });
 
+/** What the function says anonymous readers called themselves (?shas=). */
+let readerNames: Record<string, string> = {};
+
 /** The built /history page, with the script on it, the function answering as given. */
 const mount = async (
   url: string,
@@ -173,8 +176,10 @@ const mount = async (
   const real = globalThis.fetch;
   globalThis.fetch = (async (u: string) => {
     asked.push(String(u));
-    const body = String(u).includes("mode=item")
-      ? item
+    const body = String(u).includes("shas=")
+      ? { names: readerNames }
+      : String(u).includes("mode=item")
+        ? item
       : String(u).includes("sha=")
         ? texts
         : String(u).includes("/api/history")
@@ -280,6 +285,42 @@ describe("the book's /history page", () => {
     expect(document.querySelector(".tb-rc-active")!.textContent).toBe("Showing only: Ann Author✕");
     await mount("/history?state=declined");
     expect(shown()).toEqual(["Needs a source"]);
+  });
+
+  it("an anonymous reader's change: the name they gave, from the function (never a hidden one)", async () => {
+    const r = (c: string) => c.repeat(40);
+    readerNames = { [r("1")]: "Caroline", [r("2")]: "Claude (test)" };
+    const page = `<div class="tb-rc" id="tb-rc" data-tb-book-history><section class="tb-rc-month" id="m-2026-01"><ol><li class="tb-vrow" id="v-a-1" data-state="published" data-page="a"><span class="tb-vrow-sum">s</span><span class="tb-vrow-people"><span class="tb-person" data-reader-sha="${r("1")}">a reader</span>, <span class="tb-person" data-reader-sha="${r("2")}">a reader</span></span></li></ol></section></div>`;
+    try {
+      const asked = await mount("/history", {}, undefined, undefined, page);
+      expect(asked.filter((u) => u.includes("shas=")).length).toBe(1);
+      expect(document.querySelector(".tb-vrow-people")!.textContent).toBe("Caroline, a reader");
+    } finally {
+      readerNames = {};
+    }
+  });
+
+  it("a reader item signed in with a listed author's login shows the author's name", async () => {
+    BUILT.logins = { "ann-a": "Ann Author" };
+    try {
+      await mount("/history", {
+        items: [
+          {
+            kind: "note",
+            number: 95,
+            url: "https://github.com/o/b/issues/95",
+            date: "2026-10-16",
+            summary: "Check this date",
+            paragraph: 2,
+            who: { name: "ann-a", github: "ann-a" },
+            files: ["chapters/one.md"],
+          },
+        ],
+      });
+      expect(el("issue-95")!.querySelector(".tb-vrow-people")!.textContent).toBe("Ann Author");
+    } finally {
+      delete BUILT.logins;
+    }
   });
 
   it("the newest 10 rows, then Show n older versions; a link to an older one shows them all", async () => {
