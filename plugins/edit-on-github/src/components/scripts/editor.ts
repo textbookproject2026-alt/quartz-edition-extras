@@ -250,6 +250,10 @@ ${O} .tb-ed-field input, ${O} .tb-ed-field textarea { display: block; width: 100
   border: 1px solid var(--tb-border, #E6E6E6); border-radius: 6px; background: var(--tb-bg, #FFFFFF); color: var(--tb-ink, #2B2B2B);
   font: inherit; font-size: 1rem; line-height: 1.45; }
 ${O} .tb-ed-field textarea { min-height: 5rem; resize: vertical; }
+/* "This is urgent": a checkbox beside its label, not the full-width input above. */
+${O} .tb-ed-field.tb-ed-urgent label { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
+${O} .tb-ed-field input[type="checkbox"] { display: inline-block; width: auto; margin: 0; padding: 0; border: 0;
+  accent-color: var(--tb-accent, #7C6CF0); flex: none; }
 ${O} [aria-invalid="true"] { border-color: #B3261E !important; }
 ${O} .tb-ed-err { margin: 0.25rem 0 0; color: #B3261E; }
 ${O} .tb-ed-who { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 0.9rem; padding: 0.7rem 0.8rem;
@@ -534,6 +538,14 @@ export const openEditor = (o: EditorOptions) => {
   );
   const privacy = document.querySelector<HTMLElement>(".tb-page-controls")?.dataset.privacy;
   const descF = field("tb-ed-desc", "Extended description", el("textarea", { rows: 3, maxlength: 5000 }), true);
+  // Urgent: the authors are emailed at once, not in their daily summary.
+  const urgent = el("input", { type: "checkbox", id: "tb-ed-urgent", "aria-describedby": "tb-ed-urgent-hint" });
+  const urgentF = el(
+    "div",
+    { class: "tb-ed-field tb-ed-urgent" },
+    el("label", {}, urgent, "This is urgent"),
+    el("p", { class: "tb-ed-muted tb-ed-hint", id: "tb-ed-urgent-hint", text: "For a mistake that could mislead or harm readers. The authors hear about it at once, not in their daily summary." }),
+  );
   const who = el("div", { class: "tb-ed-who" });
   const what = el("div", { class: "tb-ed-what" }, icon(BRANCH));
   const whatText = el("span");
@@ -546,6 +558,7 @@ export const openEditor = (o: EditorOptions) => {
     el("h2", { id: "tb-ed-dlg-title", text: "Propose changes" }),
     titleF.wrap,
     descF.wrap,
+    urgentF,
     who,
     what,
     privacy
@@ -714,6 +727,7 @@ export const openEditor = (o: EditorOptions) => {
       if (pnum) payload.paragraph = pnum;
     }
     payload.identity = identity!.token;
+    if (urgent.checked) payload.urgent = true;
 
     busy = true;
     dlgSubmit.disabled = true;
