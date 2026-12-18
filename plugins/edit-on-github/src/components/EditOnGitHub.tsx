@@ -958,7 +958,7 @@ article td, article th { line-height: 1.45; vertical-align: top; }
 .tb-rc-fl { margin: 0.5rem 0 0; color: var(--tb-muted, var(--darkgray)); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
 .tb-rc-fbody ul { display: flex; flex-wrap: wrap; gap: 0 1rem; margin: 0; padding: 0; list-style: none; }
 .tb-rc-fbody li { margin: 0; }
-.tb-rc-fbody a { display: inline-flex; align-items: center; min-height: 2.75rem; overflow-wrap: anywhere; }
+.tb-rc-fbody a { display: inline-flex; align-items: center; justify-content: center; min-width: 2.75rem; min-height: 2.75rem; overflow-wrap: anywhere; }
 /* Coming next: accepted and waiting, readers' suggestions, and what was declined */
 .tb-next { margin: 0.5rem 0 0.75rem; border: 1px solid var(--tb-border, var(--lightgray)); border-radius: 8px; font-family: var(--tb-font-ui, sans-serif); }
 .tb-next[hidden], .tb-next-declined[hidden] { display: none; }
@@ -988,7 +988,7 @@ article td, article th { line-height: 1.45; vertical-align: top; }
 .tb-words-add { color: color-mix(in srgb, #1A7F37 70%, var(--tb-ink, #000)); font-weight: 700; }
 .tb-words-del { color: color-mix(in srgb, #D1242F 70%, var(--tb-ink, #000)); font-weight: 700; }
 .tb-nrow-state { padding: 0 0.4rem; border: 1px solid var(--tb-border, var(--lightgray)); border-radius: 4px; color: var(--tb-muted, var(--darkgray));
-  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
+  font-size: 0.78rem; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
 .tb-nrow[data-state="declined"] .tb-nrow-state { border-style: dotted; }
 .tb-nrow[data-state="suggestions"] .tb-nrow-state { border-style: dashed; }
 .tb-nrow > .tb-dc, .tb-nrow > .tb-rc-note { grid-column: 1 / -1; }
