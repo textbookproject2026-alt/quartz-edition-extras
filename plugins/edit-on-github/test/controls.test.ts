@@ -1010,7 +1010,7 @@ describe("the in-site editor", () => {
   });
 });
 
-describe("History (v2): the ⋯ item, old Page history addresses, Read", () => {
+describe("History (v3): the ⋯ item and the old addresses", () => {
   const REVISIONS = "https://fn.example/api/page-revision?book=b";
   const withHistory = { ...withSuggest, revisionEndpoint: REVISIONS };
   const renderPage = (opts: Record<string, string | boolean>) =>
@@ -1156,111 +1156,45 @@ describe("History (v2): the ⋯ item, old Page history addresses, Read", () => {
     };
   const PAGE_URL = "https://book.example.org/chapters/chapter-03";
 
-  it("is History on every page: this page's /history under its chip; the front page's the whole book", () => {
+  it("is History on every page: the page itself as it was (<slug>/v/latest); the front page's too", () => {
     const html = withBook(withHistory);
     expect(html).toMatch(
-      /class="tb-mi tb-history-link" href="\.\.\/history\?page=chapters-chapter-03#f-page-chapters-chapter-03" data-router-ignore[^>]*><span class="tb-mi-t">History</,
+      /class="tb-mi tb-history-link" href="\.\.\/chapters\/chapter-03\/v\/latest" data-router-ignore data-book-history="\/\.well-known\/history\.json" data-path="chapters\/chapter-03\.md"><span class="tb-mi-t">History</,
     );
-    expect(html).not.toMatch(/Page history|Book history/);
+    expect(html).not.toMatch(/Page history|Book history|history\?page=/);
     const front = renderToString(
       EditOnGitHub(withHistory)({
         fileData: { relativePath: "index.md", filePath: "x", slug: "index" },
         allFiles: [{ slug: "history" }],
       } as unknown as QuartzComponentProps) as never,
     );
-    expect(front).toMatch(/class="tb-mi tb-history-link" href="\.\/history" data-router-ignore/);
+    expect(front).toMatch(/class="tb-mi tb-history-link" href="\.\/index\/v\/latest"/);
     // A book without the page: GitHub's history of the file.
     expect(renderPage(withSuggest)).toContain("History ↗");
   });
 
-  it("without scripts links this page's history on /history, never GitHub", () => {
+  it("without scripts the header links this page's history, never GitHub", () => {
     const noscript = (html: string) => /<noscript>(.*?)<\/noscript>/.exec(html)?.[1] ?? "";
     expect(noscript(withBook(withHistory))).toBe(
-      '<a class="tb-hdr-plain" href="../history?page=chapters-chapter-03#f-page-chapters-chapter-03">History</a>',
+      '<a class="tb-hdr-plain" href="../chapters/chapter-03/v/latest">History</a>',
     );
-    expect(renderPage(withHistory)).not.toContain("<noscript>");
   });
 
-  it("an old Page history address goes to the same version on /history", () => {
-    const go = (q: string) => {
+  it("every old address on a page goes to the same version: ?version=, ?changes=, ?compare=", async () => {
+    const go = async (q: string) => {
       const w = at(`${PAGE_URL}${q}`, answers([]));
-      return w.location.href;
+      const sent: string[] = [];
+      w.location.replace = ((u: string) => sent.push(u)) as never;
+      await tick(60);
+      return sent;
     };
-    expect(go("?changes=2026-09-05")).toBe(
-      "https://book.example.org/history?page=chapters-chapter-03#v-chapters-chapter-03-2026-09-05",
-    );
-    expect(go("?compare=2026-09-01..2026-09-05")).toBe(
-      "https://book.example.org/history?page=chapters-chapter-03&compare=2026-09-01..2026-09-05#v-chapters-chapter-03-2026-09-05",
-    );
-    // Nothing else is touched; the item itself is a plain link (no panel).
-    const w = at(PAGE_URL, answers([]));
-    $<HTMLAnchorElement>(w, "a.tb-history-link").click();
-    expect($(w, "#tb-editor")).toBeNull();
-  });
-
-  it("?version=<id>: the old version in the page itself, under a banner that steps through time", async () => {
-    const urls: string[] = [];
-    const w = at(`${PAGE_URL}?version=2026-09-03`, answers(urls));
-    expect(w.document.documentElement.classList.contains("tb-old-version")).toBe(true);
-    await tick();
-    expect($(w, "#tb-version-banner .tb-version-say").textContent).toBe(
-      "You are reading this page as it was on 3 Sept 2026",
-    );
-    const nav = [...w.document.querySelectorAll<HTMLAnchorElement>("#tb-version-banner a")].map(
-      (a) => [a.textContent, a.getAttribute("href")],
-    );
-    expect(nav).toEqual([
-      ["← Older", "?version=2026-09-01"],
-      ["Newer →", "?version=2026-09-05"],
-      [
-        "Show changes",
-        "https://book.example.org/history?page=chapters-chapter-03#v-chapters-chapter-03-2026-09-03",
-      ],
-      ["Back to current version", "/chapters/chapter-03"],
+    expect(await go("?version=2026-09-03")).toEqual(["/chapters/chapter-03/v/2026-09-03"]);
+    expect(await go("?changes=2026-09-05")).toEqual(["/chapters/chapter-03/v/2026-09-05"]);
+    expect(await go("?compare=2026-09-01..2026-09-05")).toEqual([
+      "/compare/chapters/chapter-03?from=2026-09-01&to=2026-09-05",
     ]);
-    // Full loads: the old version is read from the address.
-    expect(
-      w.document
-        .querySelector<HTMLAnchorElement>("#tb-version-banner a")!
-        .hasAttribute("data-router-ignore"),
-    ).toBe(true);
-    const article = $(w, "article");
-    expect(article.textContent).not.toContain("Today's text.");
-    expect(article.querySelector("script")).toBeNull();
-    // Paragraph numbers as the page numbers them: none in a reference list.
-    expect([...article.querySelectorAll("[data-pnum]")].map((p) => [p.textContent, p.id])).toEqual([
-      ["Then one.", "p1"],
-    ]);
-    expect(
-      Object.fromEntries(new URL(urls.find((u) => u.includes("mode=version"))!).searchParams),
-    ).toEqual({
-      book: "b",
-      mode: "version",
-      sha: "c".repeat(40),
-      path: "chapters/chapter-03.md",
-    });
-    expect(w.calls.map((c) => c[0])).toContain("page_version_read");
-  });
-
-  it("a version that isn't there, or can't be loaded, says so and keeps today's text", async () => {
-    const w = at(`${PAGE_URL}?version=1999-01-01`, answers([]));
-    await tick();
-    expect($(w, "#tb-version-banner").textContent).toContain(
-      "That version isn’t in this page’s history.",
-    );
-    expect($(w, "article").textContent).toContain("Today's text.");
-    expect(w.document.documentElement.classList.contains("tb-old-version")).toBe(false);
-    const w2 = at(`${PAGE_URL}?version=2026-09-03`, async (u) =>
-      u.endsWith("history.json")
-        ? ok(HISTORY)
-        : {
-            ok: false,
-            status: 429,
-            json: async () => ({ userMessage: "Too many versions opened." }),
-          },
-    );
-    await tick();
-    expect($(w2, "#tb-version-banner").textContent).toContain("Too many versions opened.");
-    expect($(w2, "article").textContent).toContain("Today's text.");
+    // Nothing for an id the history doesn't have, or no history address at all.
+    expect(await go("?version=1999-01-01")).toEqual([]);
+    expect(await go("")).toEqual([]);
   });
 });

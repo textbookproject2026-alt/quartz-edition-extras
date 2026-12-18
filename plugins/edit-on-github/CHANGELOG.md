@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- History v3 (18 Dec 2026): text first, no lists. ⋯ → History opens the page itself
+  in history mode (quartz-book's `<slug>/v/latest`); /history is one grid of pages by
+  months that quartz-book writes. book-history.ts now only sends old addresses
+  (`?page=`, `#v-…`, `#pr-…`, `#issue-…`) where they lead; history-mode.ts drives a
+  version's page (Next change, folds, Compare with) and sends `?version=`,
+  `?changes=` and `?compare=` on a page to the version pages and `/compare`. The v2
+  rows, timeline, filters and Coming next are gone from readers' history.
+
 - History v2 (18 Dec 2026): one History per book. ⋯ has *History* (this page's
   history on the book's /history, under its chip; the whole book from the front
   page) in place of Page history and Book history, and *Book statistics* directly
@@ -34,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- version.ts (Read in the page by fetch): quartz-book writes each version's page.
 - The Page history panel (history.ts keeps the shared helpers only).
 - Page statistics in ⋯. Book statistics is now on every page, opening the public
   dashboard on that page (the front page: the whole book).
