@@ -13,6 +13,7 @@
  * that version's page, ?compare=<a>..<b> to /compare. Ids are history.json's; a version
  * folded into its day (several publishes that day) goes to the day's page.
  */
+import { mountPageTimeline } from "./page-timeline";
 import { pageKey, readBookHistory } from "./timeline";
 import type { PageHistory } from "./timeline";
 
@@ -129,6 +130,8 @@ export const mountHistoryMode = () => {
     });
     history.replaceState(history.state, "", `#${to.id}`);
   });
+
+  if (bar) mountPageTimeline(bar);
 
   // Compare with…: a date picked compares at once.
   const form = bar?.querySelector<HTMLFormElement>(".tb-vbar-cmp form");

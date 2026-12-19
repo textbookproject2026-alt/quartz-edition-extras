@@ -43,6 +43,51 @@ export const mountBookHistory = (mount: HTMLElement) => {
     if (to) location.replace(to);
   };
   go();
+  mountBookTimeline(mount);
   const onHash = () => (mount.isConnected ? go() : removeEventListener("hashchange", onHash));
   addEventListener("hashchange", onHash);
+};
+
+/**
+ * The book's timeline above the grid (History v3b): a dot per publish day. A tap shows
+ * that day's line ("Published 30 Nov 2026: Chapter 3, Glossary", each a link to the page
+ * at that version) and outlines its pages' squares, without leaving the page; the address
+ * becomes ?day=<day>, which opens the same. With no script the dot's link does it (:target).
+ */
+export const showDay = (mount: HTMLElement, day: string | null) => {
+  mount.classList.add("tb-hg-js");
+  mount.querySelectorAll(".tb-hg-hit").forEach((el) => el.classList.remove("tb-hg-hit"));
+  mount.querySelectorAll(".tb-hg-day.tb-on").forEach((el) => el.classList.remove("tb-on"));
+  mount.querySelectorAll(".tb-btl-dot.tb-on").forEach((el) => el.classList.remove("tb-on"));
+  const note = day
+    ? Array.from(mount.querySelectorAll<HTMLElement>(".tb-hg-day")).find((n) =>
+        (n.dataset.days ?? "").split(" ").includes(day),
+      )
+    : null;
+  if (!note) return null;
+  note.classList.add("tb-on");
+  const days = (note.dataset.days ?? "").split(" ");
+  mount.querySelector(`.tb-btl-dot[data-day="${days[0]}"]`)?.classList.add("tb-on");
+  for (const td of mount.querySelectorAll<HTMLElement>("td[data-days]"))
+    if ((td.dataset.days ?? "").split(" ").some((d) => days.includes(d)))
+      td.classList.add("tb-hg-hit");
+  return note;
+};
+
+const mountBookTimeline = (mount: HTMLElement) => {
+  const DAY = /^\d{4}-\d{2}-\d{2}$/;
+  const start = new URLSearchParams(location.search).get("day");
+  if (start && DAY.test(start)) showDay(mount, start);
+  mount.addEventListener("click", (e) => {
+    const dot = (e.target as Element).closest<SVGAElement>(".tb-btl-dot");
+    const day = dot?.dataset.day;
+    if (!dot || !day || !DAY.test(day)) return;
+    e.preventDefault();
+    const note = showDay(mount, day);
+    const url = new URL(location.href);
+    url.searchParams.set("day", day);
+    url.hash = "";
+    history.replaceState(history.state, "", url);
+    note?.scrollIntoView({ block: "nearest" });
+  });
 };

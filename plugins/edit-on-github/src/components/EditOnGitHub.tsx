@@ -979,9 +979,6 @@ html.tb-history-mode .toc { display: none !important; }
 .tb-vtext del { background: color-mix(in srgb, #D1242F 15%, var(--tb-bg, #FFFFFF)); color: inherit; text-decoration: line-through;
   text-decoration-color: color-mix(in srgb, #D1242F 80%, var(--tb-ink, #000)); }
 .tb-vtext .tb-v-del { color: var(--tb-muted, var(--darkgray)); }
-.tb-vtext .tb-v-link { color: var(--tb-accent, var(--secondary)); text-decoration: underline dotted; }
-.tb-vtext .tb-v-pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.85rem; }
-.tb-vtext .tb-v-note { font-size: 0.9rem; }
 .tb-v-chg { display: block; height: 0; }
 html.tb-history-mode :is(.tb-v-chg, [data-pnum]) { scroll-margin-top: calc(var(--tb-header-h, 3.25rem) + 8rem); }
 .tb-v-same { margin: 0.75rem 0; }
@@ -992,6 +989,61 @@ html.tb-history-mode :is(.tb-v-chg, [data-pnum]) { scroll-margin-top: calc(var(-
 .tb-v-same[open] > summary::before { content: "▾"; }
 .tb-v-same[open] > summary { margin-bottom: 0.5rem; }
 .tb-follow-hit { outline: 3px solid var(--tb-accent, var(--secondary)); outline-offset: 3px; border-radius: 4px; background: var(--tb-accent-wash, var(--highlight)); }
+/* History v3b (19 Dec 2026): the timelines. A page's, in its bar under the date between ‹ and ›;
+   the book's, above the grid on the grid's own months. Dots in three sizes (the grid's shades),
+   the version shown filled and larger, releases a labelled tick, today the right end. */
+.tb-vbar-mid { min-width: 0; }
+.tb-tl { position: relative; height: 50px; margin: 0 auto; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.tb-tl-svg { display: block; max-width: 100%; height: 50px; overflow: visible; }
+.tb-tl-svg:focus-visible { outline: 2px solid var(--tb-accent, var(--secondary)); outline-offset: -2px; border-radius: 6px; }
+.tb-tl-line { stroke: var(--tb-muted, var(--darkgray)); stroke-width: 1.5; }
+.tb-tl-tick { stroke: var(--tb-muted, var(--darkgray)); stroke-width: 1; }
+.tb-tl-today { stroke: var(--tb-ink, var(--dark)); stroke-width: 2; }
+.tb-tl-month, .tb-tl-year, .tb-tl-reltag { fill: var(--tb-muted, var(--darkgray)); font: 600 9px var(--tb-font-ui, sans-serif); text-anchor: middle; }
+.tb-tl-year { fill: var(--tb-ink, var(--dark)); font-weight: 700; }
+.tb-tl-rel { stroke: var(--tb-accent, var(--secondary)); stroke-width: 2; }
+.tb-tl-reltag { fill: var(--tb-accent, var(--secondary)); font-weight: 700; }
+.tb-tl-hit { fill: transparent; }
+:is(.tb-tl-svg, .tb-btl-svg) :is(line, rect, text) { pointer-events: none; }
+.tb-tl-dot { cursor: pointer; }
+.tb-tl-s1 { fill: color-mix(in srgb, var(--tb-accent, var(--secondary)) 45%, var(--tb-bg, var(--light))); }
+.tb-tl-s2 { fill: color-mix(in srgb, var(--tb-accent, var(--secondary)) 72%, var(--tb-bg, var(--light))); }
+.tb-tl-s3 { fill: var(--tb-accent, var(--secondary)); }
+.tb-tl-count { fill: var(--tb-bg, var(--light)); font: 700 9px var(--tb-font-ui, sans-serif); text-anchor: middle; pointer-events: none; }
+.tb-tl-cur { fill: var(--tb-ink, var(--dark)); stroke: var(--tb-bg, var(--light)); stroke-width: 2; }
+.tb-tl-end { stroke: var(--tb-ink, var(--dark)); stroke-width: 2.5; }
+.tb-tl-span { fill: color-mix(in srgb, var(--tb-accent, var(--secondary)) 22%, transparent); }
+.tb-tl-pick circle:not(.tb-tl-hit), .tb-tl-dot:hover circle:not(.tb-tl-hit), .tb-tl-dot:focus-visible circle:not(.tb-tl-hit) { stroke: var(--tb-ink, var(--dark)); stroke-width: 2; }
+.tb-tl-tip { position: absolute; top: 0; transform: translate(-50%, -2px); padding: 0 0.35rem; border-radius: 4px; background: var(--tb-ink, var(--dark)); color: var(--tb-bg, var(--light));
+  font-size: 0.75rem; font-weight: 700; line-height: 1.4; white-space: nowrap; pointer-events: none; }
+.tb-tl-all { position: absolute; right: 0; bottom: 0; min-height: 1.15rem; line-height: 1; padding: 0 0.4rem; border: 1px solid var(--tb-border, var(--lightgray)); border-radius: 4px;
+  background: var(--tb-bg, var(--light)); color: var(--tb-accent, var(--secondary)); font: 600 0.75rem var(--tb-font-ui, sans-serif); cursor: pointer; }
+.tb-tl-all::before { content: ""; position: absolute; inset: -10px; }
+.tb-vbar-who { margin: 0; text-align: center; }
+@media (max-width: 640px) {
+  .tb-vbar-acts { gap: 0 0.7rem; font-size: 0.85rem; }
+  .tb-vbar-acts > a, .tb-vbar-cmp > summary { min-height: 2.5rem; }
+  .tb-vbar-who { font-size: 0.8rem; }
+}
+/* Reading down: just the date and ‹ ›; on the way back up, all of it again. */
+.tb-vbar.tb-vbar-small :is(.tb-tl, .tb-vbar-who, .tb-vbar-acts) { display: none; }
+/* The book's timeline: a row in the grid's head, scrolling with it. */
+.tb-hg .tb-hg-grid .tb-btl { height: 40px; padding: 0; vertical-align: middle; }
+.tb-btl-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.tb-btl-dot { cursor: pointer; }
+.tb-btl-dot.tb-on circle:not(.tb-tl-hit), .tb-btl-dot:hover circle:not(.tb-tl-hit) { stroke: var(--tb-ink, var(--dark)); stroke-width: 2.5; }
+.tb-hg-day { display: none; margin: 0.5rem 0; padding: 0.5rem 0.75rem; border-left: 4px solid var(--tb-accent, var(--secondary)); border-radius: 4px;
+  background: var(--tb-accent-wash, var(--highlight)); }
+.tb-hg:not(.tb-hg-js) .tb-hg-day:target, .tb-hg-day.tb-on { display: block; }
+.tb-hg-day a { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 600; }
+.tb-hg .tb-hg-grid .tb-hg-hit > a { outline: 3px solid var(--tb-ink, var(--dark)); outline-offset: -1px; }
+/* A page as it was: its links are live, to the page as it is today. */
+html.tb-old-version .tb-vtext a.internal:not([role="anchor"], [href^="#"], [data-footnote-ref], [data-footnote-backref], .tag-link)::after { content: " ↗ current"; color: var(--tb-muted, var(--darkgray)); font-size: 0.7em; font-weight: 400;
+  white-space: nowrap; }
+.tb-vtext :is(.tb-v-add, .tb-v-del) { margin: 0.5rem 0; padding: 0.1rem 0.6rem; border-left: 4px solid; border-radius: 4px; }
+.tb-vtext .tb-v-add { border-color: #1A7F37; background: color-mix(in srgb, #1A7F37 9%, var(--tb-bg, #FFFFFF)); }
+.tb-vtext .tb-v-del { border-color: #D1242F; background: color-mix(in srgb, #D1242F 8%, var(--tb-bg, #FFFFFF)); }
+.tb-vtext .tb-v-del :is(p, li, td, th, h2, h3, h4, code, .katex) { text-decoration: line-through; text-decoration-color: color-mix(in srgb, #D1242F 80%, var(--tb-ink, #000)); }
 /* Framed in the author site's History (?embed=1): the grid, or a page's history bar and text, alone. */
 html.tb-embed :is(.left.sidebar, .right.sidebar, .tb-header-slot, .page-header, .page-footer, footer, .tb-credits-block, .tb-cite-page, #tb-privacy) { display: none !important; }
 html.tb-embed .page > #quartz-body, html.tb-embed .center { margin: 0 !important; padding: 0 0.75rem !important; max-width: none !important; }
