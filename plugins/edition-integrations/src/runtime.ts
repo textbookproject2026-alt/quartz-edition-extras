@@ -996,6 +996,24 @@ export const explorerFollowsContents = (order: string[]) => `
 ;(function () {
   try {
     var ORDER = ${JSON.stringify(order).replace(/</g, "\\u003c")}
+    // A folder with no title of its own reads as the header names it ("chapters" ->
+    // "Chapters", edit-on-github's folderName), not as its file name.
+    var map = function (n) {
+      if (n.isFolder && n.slugSegment && n.displayName === (n.fileSegmentHint || n.slugSegment)) {
+        var w = String(n.displayName).replace(/[-_]+/g, " ").trim()
+        n.displayName = w.charAt(0).toUpperCase() + w.slice(1)
+      }
+      return n
+    }
+    document.addEventListener("nav", function () {
+      var all = document.querySelectorAll("div.explorer")
+      for (var i = 0; i < all.length; i++) {
+        var fns = {}
+        try { fns = JSON.parse(all[i].dataset.dataFns || "{}") } catch (e) {}
+        fns.mapFn = map.toString()
+        all[i].dataset.dataFns = JSON.stringify(fns)
+      }
+    })
     if (!ORDER.length) return
     var sort = function (a, b) {
       var O = __ORDER__

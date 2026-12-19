@@ -55,4 +55,21 @@ describe("the book frame", () => {
     expect(plain).not.toContain("tb-footer-slot");
     expect(plain).toContain('<i class="foot"></i>');
   });
+
+  it("draws the book's own footer, the portal's, from the header's facts", () => {
+    const hdr = part("hdr", "tbHeader");
+    (hdr as unknown as Record<string, object>).tbFooter = {
+      authors: "Ann Lee, Bo Wu",
+      licence: "CC-BY-SA-4.0",
+      privacyUrl: "https://confused4now.org/privacy",
+    };
+    const html = draw([], [hdr]);
+    expect(html).not.toContain('<i class="foot"></i>');
+    expect(html).toMatch(/<footer class="tb-footer"><p><span>© \d{4} Ann Lee, Bo Wu<\/span>/);
+    expect(html).toContain('<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license">CC BY-SA 4.0</a>');
+    expect(html).toContain('<a href="https://confused4now.org/privacy">Privacy</a>');
+    expect(html).toContain('<a href="https://confused4now.org/">Confused for Now</a>');
+    expect(html).toContain('Built with <a href="https://quartz.jzhao.xyz/">Quartz</a>');
+    expect(html).not.toContain("Created with");
+  });
 });

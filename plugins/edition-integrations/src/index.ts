@@ -342,7 +342,7 @@ export const EditionIntegrations: QuartzTransformerPlugin<Partial<Options>> = (u
       if (opts.paragraphNumbers) head.push(script(paragraphNumbers));
       // Always, and before the explorer's script runs: see explorerKeepsPageStill.
       head.push(script(explorerKeepsPageStill));
-      if (opts.explorerOrder.length) head.push(script(explorerFollowsContents(opts.explorerOrder)));
+      head.push(script(explorerFollowsContents(opts.explorerOrder)));
       // Always: it completes fixBlockRefLinks, which is not optional either.
       head.push(script(targetFlash));
       head.push(script(phoneMenuStartsClosed(design.layout.narrowWidth)));

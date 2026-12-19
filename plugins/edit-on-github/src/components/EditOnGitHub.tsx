@@ -1042,7 +1042,7 @@ html.tb-history-mode :is(.tb-v-chg, [data-pnum]) { scroll-margin-top: calc(var(-
 .tb-hg-day a { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 600; }
 .tb-hg .tb-hg-grid .tb-hg-hit > a { outline: 3px solid var(--tb-ink, var(--dark)); outline-offset: -1px; }
 /* A page as it was: its links are live, to the page as it is today. */
-html.tb-old-version .tb-vtext a.internal:not([role="anchor"], [href^="#"], [data-footnote-ref], [data-footnote-backref], .tag-link)::after { content: " ↗ current"; color: var(--tb-muted, var(--darkgray)); font-size: 0.7em; font-weight: 400;
+html.tb-old-version .tb-vtext a.internal:not([role="anchor"], [href^="#"], [data-tb-inpage], [data-footnote-ref], [data-footnote-backref], .tag-link)::after { content: " ↗ current"; color: var(--tb-muted, var(--darkgray)); font-size: 0.7em; font-weight: 400;
   white-space: nowrap; }
 .tb-vtext :is(.tb-v-add, .tb-v-del) { margin: 0.5rem 0; padding: 0.1rem 0.6rem; border-left: 4px solid; border-radius: 4px; }
 .tb-vtext .tb-v-add { border-color: #1A7F37; background: color-mix(in srgb, #1A7F37 9%, var(--tb-bg, #FFFFFF)); }
@@ -1107,6 +1107,12 @@ html.tb-old-version :is(.edit-on-github, .tb-suggest-btn, [data-tb-comment], [da
   (Component as typeof Component & { tbHeader: boolean }).tbHeader = true;
   // ...and its page footer gets the donation line when this is set.
   (Component as typeof Component & { tbDonate: string }).tbDonate = opts.donateUrl;
+  // ...and its own footer, the portal's (src/frames/BookFrame.tsx), instead of Quartz's.
+  (Component as typeof Component & { tbFooter: object }).tbFooter = {
+    authors: opts.authors,
+    licence: opts.licence,
+    privacyUrl: opts.privacyUrl,
+  };
 
   return Component;
 };
