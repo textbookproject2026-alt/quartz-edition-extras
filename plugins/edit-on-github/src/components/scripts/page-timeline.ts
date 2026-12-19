@@ -291,12 +291,26 @@ export const mountPageTimeline = (bar: HTMLElement) => {
     location.href = d.href;
   });
 
-  // Reading down: the bar shrinks to the date and ‹ ›; scrolling back up brings it all back.
+  // Reading down: the bar shrinks to the date, ‹ › and Whole book; scrolling back up brings it all back.
   let lastY = scrollY;
   const onScroll = () => {
     const y = scrollY;
     if (Math.abs(y - lastY) < 12) return;
-    bar.classList.toggle("tb-vbar-small", y > lastY && y > 160);
+    const small = y > lastY && y > 160;
+    if (small !== bar.classList.contains("tb-vbar-small")) {
+      // Keep the bar's room in the page the same, or the text moves, the browser's scroll
+      // anchoring moves the page by as much, and that reads as scrolling the other way.
+      // Margins collapse with the next block's, so measure where it lands and correct twice.
+      // (offsetTop: page position, which scroll anchoring doesn't hide as the viewport's does).
+      const next = bar.nextElementSibling as HTMLElement | null;
+      const top = () => next?.offsetTop ?? 0;
+      const want = top();
+      bar.classList.toggle("tb-vbar-small", small);
+      bar.style.marginBottom = "";
+      if (small)
+        for (let k = 0; k < 2; k++)
+          bar.style.marginBottom = `${parseFloat(getComputedStyle(bar).marginBottom) + want - top()}px`;
+    }
     lastY = y;
   };
   addEventListener("scroll", onScroll, { passive: true });
