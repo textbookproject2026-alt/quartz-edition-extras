@@ -544,6 +544,19 @@ describe("the explorer follows the Contents", () => {
     ]);
   });
 
+  it("names a folder with no title as the header does, even with no Contents order", () => {
+    const w = page("https://book.example.org/", `<div class="explorer" data-data-fns='{}'></div>`);
+    w.eval(explorerFollowsContents([]));
+    w.document.dispatchEvent(new w.Event("nav"));
+    const fns = JSON.parse(
+      (w.document.querySelector("div.explorer") as unknown as HTMLElement).dataset.dataFns!,
+    );
+    const map = new Function("n", "return (" + fns.mapFn + ")(n)");
+    expect(map({ isFolder: true, slugSegment: "reading-notes", displayName: "reading-notes" }).displayName).toBe("Reading notes");
+    expect(map({ isFolder: true, slugSegment: "chapters", displayName: "Our Chapters" }).displayName).toBe("Our Chapters");
+    expect(map({ isFolder: false, slugSegment: "intro", displayName: "intro" }).displayName).toBe("intro");
+  });
+
   it("can't be closed early by a slug", () => {
     expect(explorerFollowsContents(["a</script><script>alert(1)"])).not.toContain("</");
   });

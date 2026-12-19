@@ -8,6 +8,46 @@ const isHeader = (c: QuartzComponent) => (c as { tbHeader?: boolean }).tbHeader 
 const isLead = (c: QuartzComponent) => (c as { tbHeaderLead?: boolean }).tbHeaderLead === true;
 /** The donation link the header was given (edit-on-github's donateUrl), or "". */
 const donateOf = (c: QuartzComponent) => (c as { tbDonate?: string }).tbDonate ?? "";
+/** What the book's footer says (edit-on-github's options), or null. */
+type FooterFacts = { authors: string; licence: string; privacyUrl: string };
+const footerOf = (c: QuartzComponent) => (c as { tbFooter?: FooterFacts }).tbFooter ?? null;
+
+const LICENCE_URLS: Record<string, string> = {
+  "CC-BY-4.0": "https://creativecommons.org/licenses/by/4.0/",
+  "CC-BY-SA-4.0": "https://creativecommons.org/licenses/by-sa/4.0/",
+  "CC-BY-NC-4.0": "https://creativecommons.org/licenses/by-nc/4.0/",
+  "CC-BY-NC-SA-4.0": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+  "CC0-1.0": "https://creativecommons.org/publicdomain/zero/1.0/",
+};
+/** "CC-BY-SA-4.0" as the portal writes it: "CC BY-SA 4.0". */
+export const licenceName = (id: string) =>
+  /^CC/.test(id) ? id.replace(/^CC0?-?/, (m) => (m.startsWith("CC0") ? "CC0 " : "CC ")).replace(/-(\d)/, " $1") : id;
+export const licenceUrl = (id: string) =>
+  LICENCE_URLS[id] ?? `https://spdx.org/licenses/${encodeURIComponent(id)}.html`;
+
+/**
+ * The book's footer, the portal's: "© 2026 [maintainers] · CC BY-SA 4.0 · Privacy ·
+ * Confused for Now", and a small "Built with Quartz" credit.
+ */
+export const bookFooter = (f: FooterFacts, year = new Date().getFullYear()) => {
+  let portal = "";
+  try {
+    portal = f.privacyUrl ? new URL("/", f.privacyUrl).href : "";
+  } catch {}
+  const sep = () => h("span", { "aria-hidden": "true" }, " · ");
+  const parts = [
+    h("span", null, `© ${year}${f.authors ? ` ${f.authors}` : ""}`),
+    f.licence ? h("a", { href: licenceUrl(f.licence), rel: "license" }, licenceName(f.licence)) : null,
+    f.privacyUrl ? h("a", { href: f.privacyUrl }, "Privacy") : null,
+    portal ? h("a", { href: portal }, "Confused for Now") : null,
+  ].filter(Boolean);
+  return h(
+    "footer",
+    { class: "tb-footer" },
+    h("p", null, ...parts.flatMap((p, i) => (i ? [sep(), p] : [p]))),
+    h("p", { class: "tb-footer-credit" }, "Built with ", h("a", { href: "https://quartz.jzhao.xyz/" }, "Quartz")),
+  );
+};
 
 /**
  * The donation line: a plain outbound link, no PayPal script, so nothing is loaded
@@ -63,6 +103,11 @@ export const BookFrame: PageFrame = {
   min-width: 100%;
   max-width: 100%;
 }
+.tb-footer { margin: 1.5rem 0 2rem; font-family: var(--tb-font-ui, sans-serif); font-size: 0.9rem; color: var(--tb-muted, var(--gray)); opacity: 1; }
+.tb-footer p { margin: 0.25rem 0; overflow-wrap: anywhere; }
+.tb-footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.tb-footer a:hover { color: var(--tb-accent, var(--secondary)); }
+.tb-footer .tb-footer-credit { font-size: 0.8rem; }
 .tb-donate {
   display: flex;
   flex-wrap: wrap;
@@ -110,6 +155,8 @@ export const BookFrame: PageFrame = {
     const top = beforeBody.filter(isHeader);
     const lead = top.length ? left.filter(isLead) : [];
     const donate = top.map(donateOf).find(Boolean);
+    const facts = top.map(footerOf).find(Boolean);
+    const foot = () => (facts ? bookFooter(facts) : draw(Footer));
     return h(
       Fragment,
       null,
@@ -129,7 +176,7 @@ export const BookFrame: PageFrame = {
       ),
       h("div", { class: "right sidebar" }, ...each(right)),
       // With a donation link, the footer and the line above it share the footer's cell.
-      donate ? h("div", { class: "tb-footer-slot" }, donation(donate), draw(Footer)) : draw(Footer),
+      donate || facts ? h("div", { class: "tb-footer-slot" }, donate ? donation(donate) : null, foot()) : draw(Footer),
     ) as unknown as ReturnType<PageFrame["render"]>;
   },
 };

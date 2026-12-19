@@ -242,8 +242,10 @@ describe("Hypothes.is loads on page load at every width", () => {
 });
 
 describe("the explorer's order", () => {
-  it("adds no script when the order is empty (the default)", () => {
-    expect(inlineScripts(headOf()).some((html) => html.includes("sortFn"))).toBe(false);
+  it("with no order (the default), still adds the script, for folder titles only", () => {
+    const found = inlineScripts(headOf()).filter((html) => html.includes("mapFn"));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain("var ORDER = []");
   });
 
   it("adds the script carrying the order when one is set", () => {

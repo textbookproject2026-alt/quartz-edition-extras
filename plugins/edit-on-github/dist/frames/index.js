@@ -37,6 +37,36 @@ var DONATE_TEXT = "Confused for Now is free to read and free to use. Donations h
 var isHeader = (c2) => c2.tbHeader === true;
 var isLead = (c2) => c2.tbHeaderLead === true;
 var donateOf = (c2) => c2.tbDonate ?? "";
+var footerOf = (c2) => c2.tbFooter ?? null;
+var LICENCE_URLS = {
+  "CC-BY-4.0": "https://creativecommons.org/licenses/by/4.0/",
+  "CC-BY-SA-4.0": "https://creativecommons.org/licenses/by-sa/4.0/",
+  "CC-BY-NC-4.0": "https://creativecommons.org/licenses/by-nc/4.0/",
+  "CC-BY-NC-SA-4.0": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+  "CC0-1.0": "https://creativecommons.org/publicdomain/zero/1.0/"
+};
+var licenceName = (id) => /^CC/.test(id) ? id.replace(/^CC0?-?/, (m2) => m2.startsWith("CC0") ? "CC0 " : "CC ").replace(/-(\d)/, " $1") : id;
+var licenceUrl = (id) => LICENCE_URLS[id] ?? `https://spdx.org/licenses/${encodeURIComponent(id)}.html`;
+var bookFooter = (f2, year = (/* @__PURE__ */ new Date()).getFullYear()) => {
+  let portal = "";
+  try {
+    portal = f2.privacyUrl ? new URL("/", f2.privacyUrl).href : "";
+  } catch {
+  }
+  const sep = () => _("span", { "aria-hidden": "true" }, " \xB7 ");
+  const parts = [
+    _("span", null, `\xA9 ${year}${f2.authors ? ` ${f2.authors}` : ""}`),
+    f2.licence ? _("a", { href: licenceUrl(f2.licence), rel: "license" }, licenceName(f2.licence)) : null,
+    f2.privacyUrl ? _("a", { href: f2.privacyUrl }, "Privacy") : null,
+    portal ? _("a", { href: portal }, "Confused for Now") : null
+  ].filter(Boolean);
+  return _(
+    "footer",
+    { class: "tb-footer" },
+    _("p", null, ...parts.flatMap((p2, i2) => i2 ? [sep(), p2] : [p2])),
+    _("p", { class: "tb-footer-credit" }, "Built with ", _("a", { href: "https://quartz.jzhao.xyz/" }, "Quartz"))
+  );
+};
 var donation = (url) => _(
   "div",
   { class: "tb-donate" },
@@ -69,6 +99,11 @@ var BookFrame = {
   min-width: 100%;
   max-width: 100%;
 }
+.tb-footer { margin: 1.5rem 0 2rem; font-family: var(--tb-font-ui, sans-serif); font-size: 0.9rem; color: var(--tb-muted, var(--gray)); opacity: 1; }
+.tb-footer p { margin: 0.25rem 0; overflow-wrap: anywhere; }
+.tb-footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.tb-footer a:hover { color: var(--tb-accent, var(--secondary)); }
+.tb-footer .tb-footer-credit { font-size: 0.8rem; }
 .tb-donate {
   display: flex;
   flex-wrap: wrap;
@@ -114,6 +149,8 @@ var BookFrame = {
     const top = beforeBody.filter(isHeader);
     const lead = top.length ? left.filter(isLead) : [];
     const donate = top.map(donateOf).find(Boolean);
+    const facts = top.map(footerOf).find(Boolean);
+    const foot = () => facts ? bookFooter(facts) : draw(Footer);
     return _(
       k,
       null,
@@ -133,7 +170,7 @@ var BookFrame = {
       ),
       _("div", { class: "right sidebar" }, ...each(right)),
       // With a donation link, the footer and the line above it share the footer's cell.
-      donate ? _("div", { class: "tb-footer-slot" }, donation(donate), draw(Footer)) : draw(Footer)
+      donate || facts ? _("div", { class: "tb-footer-slot" }, donate ? donation(donate) : null, foot()) : draw(Footer)
     );
   }
 };
