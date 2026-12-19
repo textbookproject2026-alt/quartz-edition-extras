@@ -799,6 +799,8 @@ html.tb-history-mode .toc { display: none !important; }
 .tb-vtext del { background: color-mix(in srgb, #D1242F 15%, var(--tb-bg, #FFFFFF)); color: inherit; text-decoration: line-through;
   text-decoration-color: color-mix(in srgb, #D1242F 80%, var(--tb-ink, #000)); }
 .tb-vtext .tb-v-del { color: var(--tb-muted, var(--darkgray)); }
+/* A link's last word kept with its icon (tb-nowrap) holds the old words and the new on a version: let it wrap, or a changed address runs off a phone. */
+.tb-vtext .tb-nowrap:has(ins, del) { white-space: normal; overflow-wrap: anywhere; }
 .tb-v-chg { display: block; height: 0; }
 html.tb-history-mode :is(.tb-v-chg, [data-pnum]) { scroll-margin-top: calc(var(--tb-header-h, 3.25rem) + 8rem); }
 .tb-v-same { margin: 0.75rem 0; }
