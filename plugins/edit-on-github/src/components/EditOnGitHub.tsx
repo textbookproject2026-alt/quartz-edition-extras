@@ -956,7 +956,7 @@ html:has(.tb-hg) :is(.explorer, .right.sidebar, .content-meta, .tb-cite-page, .b
 /* A page as it was: the history bar, then the text with its changes in place. */
 html.tb-history-mode .toc { display: none !important; }
 .tb-vbar { position: sticky; top: var(--tb-header-h, 3.25rem); z-index: 4; margin: 0 0 1rem; padding: 0.25rem 0.35rem; border: 1px solid var(--tb-accent, var(--secondary));
-  border-radius: 10px; background: var(--tb-accent-wash, var(--highlight)); color: var(--tb-ink, var(--dark)); font-family: var(--tb-font-ui, sans-serif); font-size: 0.92rem; line-height: 1.35; }
+  border-radius: 10px; background: linear-gradient(var(--tb-accent-wash, var(--highlight)), var(--tb-accent-wash, var(--highlight))), var(--tb-bg, var(--light)); color: var(--tb-ink, var(--dark)); font-family: var(--tb-font-ui, sans-serif); font-size: 0.92rem; line-height: 1.35; }
 .tb-vbar-row { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem; align-items: center; }
 .tb-vbar-step { display: flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; border-radius: 8px; color: var(--tb-accent, var(--secondary));
   font-size: 1.7rem; font-weight: 700; line-height: 1; text-decoration: none; }
@@ -1025,8 +1025,12 @@ html.tb-history-mode :is(.tb-v-chg, [data-pnum]) { scroll-margin-top: calc(var(-
   .tb-vbar-acts > a, .tb-vbar-cmp > summary { min-height: 2.5rem; }
   .tb-vbar-who { font-size: 0.8rem; }
 }
-/* Reading down: just the date and ‹ ›; on the way back up, all of it again. */
-.tb-vbar.tb-vbar-small :is(.tb-tl, .tb-vbar-who, .tb-vbar-acts) { display: none; }
+/* Reading down: the date, ‹ › and Whole book; on the way back up, all of it again. The wash is
+   layered on the page colour so text scrolling under the bar never shows through. */
+.tb-vbar.tb-vbar-small { display: flex; align-items: center; }
+.tb-vbar.tb-vbar-small .tb-vbar-row { flex: 1; min-width: 0; }
+.tb-vbar.tb-vbar-small :is(.tb-tl, .tb-vbar-who, .tb-vbar-acts > :not(a[href="/history"])) { display: none; }
+.tb-vbar.tb-vbar-small .tb-vbar-acts { flex: none; padding-right: 0.4rem; }
 /* The book's timeline: a row in the grid's head, scrolling with it. */
 .tb-hg .tb-hg-grid .tb-btl { height: 40px; padding: 0; vertical-align: middle; }
 .tb-btl-svg { display: block; width: 100%; height: auto; overflow: visible; }
